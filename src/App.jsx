@@ -974,11 +974,11 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
       }).catch(() => {});
     }
 
-    // Si el dueño ancló el acceso directo de Admin (?admin=1) y su celular ya es de confianza, abrir directo el Panel Admin
+    // Si el dueño ancló el acceso directo de Admin (?admin=1), abrir siempre el Panel Admin (directo si tiene sesión guardada, o pidiendo PIN la 1ra vez)
     const wantsAdminDirect = window.location.search.includes('admin=1');
     const hasTrustedSession = localStorage.getItem('pq_chimba_admin_auth') === 'true';
-    if (wantsAdminDirect && hasTrustedSession) {
-      setIsAdminAuthenticated(true);
+    if (wantsAdminDirect) {
+      setIsAdminAuthenticated(hasTrustedSession);
       setIsAdminOpen(true);
       setActiveView('admin');
     } else {
@@ -1344,7 +1344,7 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
   };
 
   // Cambiar contraseña / PIN desde Ajustes del Panel Admin y sincronizar en la Nube
-  const handleChangeAdminPin = (e) => {
+  const handleChangeAdminPin = async (e) => {
     e.preventDefault();
     const { currentPin, newPin, confirmPin } = pinSettingsForm;
     if (currentPin.trim() !== adminPin) {
@@ -1365,9 +1365,29 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
     setAdminPinUpdatedAt(nowTs);
     localStorage.setItem('pq_chimba_admin_pin', cleanNew);
     localStorage.setItem('pq_chimba_admin_pin_updated_at', String(nowTs));
-    saveOrdersToCloudAndLocal(ordersHistory, isBusinessOpen, true, menuOverrides, menuUpdatedAt, cleanNew, nowTs);
+    try {
+      await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orders: ordersHistory,
+          isOpen: isBusinessOpen,
+          isChatbotEnabled,
+          menuOverrides,
+          menuUpdatedAt,
+          adminPin: cleanNew,
+          adminPinUpdatedAt: nowTs
+        })
+      });
+    } catch(err) {}
     setPinSettingsForm({ currentPin: '', newPin: '', confirmPin: '' });
-    alert('✅ ¡Contraseña actualizada y sincronizada en la Nube para todos los celulares!');
+    setMenuSyncSuccessModal({
+      modifiedCount: 1,
+      soldOutCount: 0,
+      customTitle: '🔐 ¡Contraseña Actualizada!',
+      customSubtitle: 'La nueva clave del Panel Admin ya quedó guardada en la Nube para todos los celulares.',
+      timeStr: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    });
   };
 
   // Función para exportar contabilidad a CSV (Excel)
@@ -1451,8 +1471,8 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
         )}
       </AnimatePresence>
 
-      {/* Botón Flotante Permanente de Acceso Directo al Panel Admin */}
-      <div className="fixed top-3 right-3 z-[99]">
+      {/* Botón Flotante Permanente de Acceso Directo al Panel Admin (con margen seguro para notch de iPhone) */}
+      <div className="fixed right-3 z-[99]" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}>
         <button
           onClick={() => {
             setActiveView('admin');
@@ -4088,10 +4108,10 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                   Sincronización en la Nube Exitosa
                 </span>
                 <h3 className="text-xl font-black text-white mt-3">
-                  ¡Carta Actualizada en Vivo!
+                  {menuSyncSuccessModal.customTitle || '¡Carta Actualizada en Vivo!'}
                 </h3>
                 <p className="text-xs text-gray-300 mt-1.5 leading-relaxed">
-                  Todos tus clientes en <strong className="text-amber-400">parcequechimba.com</strong> ya ven los nuevos precios y disponibilidad al instante.
+                  {menuSyncSuccessModal.customSubtitle || <>Todos tus clientes en <strong className="text-amber-400">parcequechimba.com</strong> ya ven los nuevos precios y disponibilidad al instante.</>}
                 </p>
               </div>
 
