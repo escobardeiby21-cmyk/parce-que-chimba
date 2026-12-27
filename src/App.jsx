@@ -2699,14 +2699,14 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                                     <div className="flex items-center gap-1.5">
                                       <button
                                         type="button"
-                                        onClick={() => updateMenuOverride(item.id, { price: Math.max(0, +(item.price - 0.2).toFixed(2)) })}
+                                        onClick={() => updateMenuOverride(item.id, { price: Math.max(0, +(item.price - 0.05).toFixed(2)) })}
                                         className="bg-gray-800 hover:bg-gray-700 text-white font-black px-2.5 py-1 rounded-lg text-xs cursor-pointer"
                                       >
-                                        -0.20€
+                                        -0.05€
                                       </button>
                                       <input
                                         type="number"
-                                        step="0.05"
+                                        step="0.01"
                                         min="0"
                                         value={item.price}
                                         onChange={e => {
@@ -2719,10 +2719,10 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                                       />
                                       <button
                                         type="button"
-                                        onClick={() => updateMenuOverride(item.id, { price: +(item.price + 0.2).toFixed(2) })}
+                                        onClick={() => updateMenuOverride(item.id, { price: +(item.price + 0.05).toFixed(2) })}
                                         className="bg-amber-500 hover:bg-amber-400 text-black font-black px-2.5 py-1 rounded-lg text-xs cursor-pointer"
                                       >
-                                        +0.20€
+                                        +0.05€
                                       </button>
                                     </div>
                                   </div>
