@@ -885,8 +885,8 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
           const cloudList = Array.isArray(data.orders) ? data.orders : [];
           const allIncoming = [...cloudList, ...directCloudOrders, ...localDaemonOrders];
           const deletedIds = new Set(safeJsonParse('pq_chimba_deleted_ids', []));
-          const validCloudOrders = allIncoming.filter(o => o && o.id && !deletedIds.has(o.id));
-          const localOrders = safeJsonParse('pq_chimba_orders', []).filter(o => o && o.id && !deletedIds.has(o.id));
+          const validCloudOrders = allIncoming.filter(o => o && o.id && !deletedIds.has(o.id) && typeof o.total === 'number' && !Number.isNaN(o.total));
+          const localOrders = safeJsonParse('pq_chimba_orders', []).filter(o => o && o.id && !deletedIds.has(o.id) && typeof o.total === 'number' && !Number.isNaN(o.total));
           const mergedMap = new Map();
 
           // Insertar pedidos remotos primero (excluyendo eliminados)
@@ -2045,7 +2045,7 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                   </p>
                 )}
 
-                <button type="submit" onClick={handlePinSubmit} className="w-full bg-gradient-to-r from-[var(--color-brand-orange)] to-[var(--color-brand-yellow)] text-black font-black py-3.5 rounded-xl shadow-lg cursor-pointer hover:opacity-90 transition-opacity">
+                <button type="submit" className="w-full bg-gradient-to-r from-[var(--color-brand-orange)] to-[var(--color-brand-yellow)] text-black font-black py-3.5 rounded-xl shadow-lg cursor-pointer hover:opacity-90 transition-opacity">
                   Ingresar al Panel
                 </button>
               </form>
@@ -2223,9 +2223,9 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                           ? ordersHistory.filter(o => o.status !== 'Entregado')
                           : ordersHistory;
 
-                        const totalVentas = filteredOrdersForStats.reduce((s, o) => s + o.total, 0);
-                        const totalEfectivo = filteredOrdersForStats.filter(o => o.paymentMethod === 'Efectivo').reduce((s, o) => s + o.total, 0);
-                        const totalBizum = filteredOrdersForStats.filter(o => o.paymentMethod === 'Bizum').reduce((s, o) => s + o.total, 0);
+                        const totalVentas = filteredOrdersForStats.reduce((s, o) => s + (Number(o.total) || 0), 0);
+                        const totalEfectivo = filteredOrdersForStats.filter(o => o.paymentMethod === 'Efectivo').reduce((s, o) => s + (Number(o.total) || 0), 0);
+                        const totalBizum = filteredOrdersForStats.filter(o => o.paymentMethod === 'Bizum').reduce((s, o) => s + (Number(o.total) || 0), 0);
 
                         return (
                           <div className="space-y-6">
@@ -2306,7 +2306,7 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                                          <div className="space-y-2.5">
                                            <div className="flex justify-between items-center text-gray-200 font-bold text-sm bg-black/50 p-2.5 rounded-xl border border-gray-800">
                                              <span>👤 Cliente: {o.clientName} (<a href={`tel:${o.phone}`} className="text-cyan-400 underline">{o.phone}</a>)</span>
-                                             <span className="font-black text-[var(--color-brand-yellow)] text-base">{o.total.toFixed(2)}€ ({o.paymentMethod})</span>
+                                             <span className="font-black text-[var(--color-brand-yellow)] text-base">{(Number(o.total) || 0).toFixed(2)}€ ({o.paymentMethod || 'Efectivo'})</span>
                                            </div>
 
                                            {/* Dirección y Botón de Maps */}
@@ -2356,7 +2356,7 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                                              {/* Desglose de Precios y Botón de Ticket */}
                                              <div className="pt-2 border-t border-gray-800 flex justify-between items-center text-[11px] text-gray-400 font-bold flex-wrap gap-2">
                                                <div>
-                                                 <span>Subtotal: {((o.subtotal || (o.total - (o.deliveryFee || 2.0)))).toFixed(2)}€ + Envío: {(o.deliveryFee || 2.0).toFixed(2)}€</span>
+                                                 <span>Subtotal: {(Number(o.subtotal) || Math.max(0, (Number(o.total) || 0) - (Number(o.deliveryFee) || 2.0))).toFixed(2)}€ + Envío: {(Number(o.deliveryFee) || 2.0).toFixed(2)}€</span>
                                                </div>
                                                <button 
                                                  type="button" 

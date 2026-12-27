@@ -75,9 +75,13 @@ export default async function handler(req, res) {
         : (typeof body?.data?.isOpen === 'boolean' ? body.data.isOpen : memoryStore.isOpen);
 
       if (incomingOrders.length > 0) {
-        const existingMap = new Map((memoryStore.orders || []).map(o => [o.id, o]));
+        const existingMap = new Map(
+          (memoryStore.orders || [])
+            .filter(o => o && o.id && typeof o.total === 'number' && !Number.isNaN(o.total))
+            .map(o => [o.id, o])
+        );
         incomingOrders.forEach(o => {
-          if (o && o.id) {
+          if (o && o.id && typeof o.total === 'number' && !Number.isNaN(o.total)) {
             existingMap.set(o.id, o);
           }
         });
