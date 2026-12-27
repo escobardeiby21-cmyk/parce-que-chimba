@@ -152,6 +152,7 @@ function App() {
   const [menuAdminFilter, setMenuAdminFilter] = useState('all');
   const [menuAdminSearch, setMenuAdminSearch] = useState('');
   const [menuSaveStatus, setMenuSaveStatus] = useState(''); // '' | 'saving' | 'saved'
+  const [menuSyncSuccessModal, setMenuSyncSuccessModal] = useState(null);
 
   const effectiveMenuData = menuData.map(cat => ({
     ...cat,
@@ -819,7 +820,13 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
         })
       });
       setMenuSaveStatus('saved');
-      alert('✅ ¡Carta guardada y sincronizada! Todos los clientes ya ven los precios y disponibilidad actualizados en parcequechimba.com.');
+      const modifiedItemsCount = Object.keys(menuOverrides || {}).length;
+      const soldOutCount = Object.values(menuOverrides || {}).filter(v => v && v.soldOut).length;
+      setMenuSyncSuccessModal({
+        modifiedCount: modifiedItemsCount,
+        soldOutCount: soldOutCount,
+        timeStr: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      });
     } catch (e) {
       setMenuSaveStatus('');
       alert('⚠️ Se guardó en este dispositivo, pero hubo un error de red al sincronizar. Intenta de nuevo.');
@@ -4058,6 +4065,62 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
         )}
       </AnimatePresence>
 
+      {/* Modal Profesional de Confirmación al Guardar y Sincronizar Carta */}
+      <AnimatePresence>
+        {menuSyncSuccessModal && (
+          <div
+            onClick={() => setMenuSyncSuccessModal(null)}
+            className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={e => e.stopPropagation()}
+              className="bg-gradient-to-b from-[#171c19] to-[#111214] border-2 border-emerald-500/60 rounded-3xl p-6 max-w-sm w-full text-center shadow-[0_0_50px_rgba(16,185,129,0.35)] space-y-4"
+            >
+              <div className="w-16 h-16 bg-gradient-to-tr from-emerald-500 to-green-400 text-black rounded-full flex items-center justify-center text-3xl mx-auto shadow-[0_0_25px_rgba(16,185,129,0.6)]">
+                ✅
+              </div>
+
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest bg-emerald-950 text-emerald-400 border border-emerald-700/60 px-3 py-1 rounded-full">
+                  Sincronización en la Nube Exitosa
+                </span>
+                <h3 className="text-xl font-black text-white mt-3">
+                  ¡Carta Actualizada en Vivo!
+                </h3>
+                <p className="text-xs text-gray-300 mt-1.5 leading-relaxed">
+                  Todos tus clientes en <strong className="text-amber-400">parcequechimba.com</strong> ya ven los nuevos precios y disponibilidad al instante.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 bg-black/50 p-3 rounded-2xl border border-gray-800 text-xs">
+                <div className="bg-[#181818] p-2.5 rounded-xl border border-gray-800">
+                  <span className="text-[10px] text-gray-400 block font-bold">Productos Editados</span>
+                  <strong className="text-lg font-black text-amber-400">{menuSyncSuccessModal.modifiedCount}</strong>
+                </div>
+                <div className="bg-[#181818] p-2.5 rounded-xl border border-gray-800">
+                  <span className="text-[10px] text-gray-400 block font-bold">Marcados Agotados</span>
+                  <strong className="text-lg font-black text-red-400">{menuSyncSuccessModal.soldOutCount}</strong>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-gray-500 font-mono">
+                🕒 Sincronizado a las {menuSyncSuccessModal.timeStr}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setMenuSyncSuccessModal(null)}
+                className="w-full bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-black font-black py-3.5 rounded-xl text-sm shadow-lg cursor-pointer active:scale-95 transition-transform"
+              >
+                ✨ Entendido, Continuar
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
     </div>
   );
