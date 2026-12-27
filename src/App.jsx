@@ -122,6 +122,14 @@ function App() {
   const [adminPinInput, setAdminPinInput] = useState('');
   const [driverPinInput, setDriverPinInput] = useState('');
   
+  const [isAdminTrusted, setIsAdminTrusted] = useState(() => {
+    try {
+      return localStorage.getItem('pq_chimba_admin_trusted') !== 'false';
+    } catch(e) {
+      return true;
+    }
+  });
+
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
     try {
       return localStorage.getItem('pq_chimba_admin_auth') === 'true';
@@ -129,6 +137,32 @@ function App() {
       return false;
     }
   });
+
+  // Carta dinámica sincronizada en la nube (precios y estado agotado/disponible)
+  const [menuOverrides, setMenuOverrides] = useState(() => {
+    return safeJsonParse('pq_chimba_menu_overrides', {});
+  });
+  const [menuUpdatedAt, setMenuUpdatedAt] = useState(() => {
+    try {
+      return Number(localStorage.getItem('pq_chimba_menu_updated_at') || 0);
+    } catch(e) {
+      return 0;
+    }
+  });
+  const [menuAdminFilter, setMenuAdminFilter] = useState('all');
+  const [menuAdminSearch, setMenuAdminSearch] = useState('');
+
+  const effectiveMenuData = menuData.map(cat => ({
+    ...cat,
+    items: cat.items.map(item => {
+      const ov = menuOverrides[item.id] || {};
+      return {
+        ...item,
+        price: typeof ov.price === 'number' && !Number.isNaN(ov.price) ? ov.price : item.price,
+        soldOut: Boolean(ov.soldOut)
+      };
+    })
+  }));
 
   const [authenticatedDriver, setAuthenticatedDriver] = useState(() => {
     return safeJsonParse('pq_chimba_active_driver', null);
@@ -225,13 +259,18 @@ function App() {
         return hours < 3;
       }
 
-      // Martes a Jueves: 17:00 hs a 00:00 hs (5 PM - 12 AM)
+      // Martes a Jueves: 17:00 hs a 00:00 hs (5 PM - 12 AM) - Cierre exacto a medianoche
       if ([2, 3, 4].includes(day)) {
         return hours >= 17 && hours < 24;
       }
 
-      // Viernes, Sábado y Domingo: 17:00 hs a 03:00 AM (5 PM - 3 AM)
-      if ([5, 6, 0].includes(day)) {
+      // Viernes: 17:00 hs a 03:00 AM del Sábado (De 00:00 a 03:00 AM del Viernes está cerrado ya que el Jueves cierra a las 00:00)
+      if (day === 5) {
+        return hours >= 17;
+      }
+
+      // Sábado y Domingo: 17:00 hs a 03:00 AM (00:00 a 03:00 AM es continuación del turno de la noche anterior)
+      if ([6, 0].includes(day)) {
         return hours >= 17 || hours < 3;
       }
 
@@ -532,7 +571,21 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
   const [newDriverData, setNewDriverData] = useState({ name: '', phone: '', pin: '' });
 
   const deliveryFee = 2.00;
-  const ADMIN_PIN = "2528";
+  const [adminPin, setAdminPin] = useState(() => {
+    try {
+      return localStorage.getItem('pq_chimba_admin_pin') || "1234";
+    } catch(e) {
+      return "1234";
+    }
+  });
+  const [adminPinUpdatedAt, setAdminPinUpdatedAt] = useState(() => {
+    try {
+      return Number(localStorage.getItem('pq_chimba_admin_pin_updated_at') || 0);
+    } catch(e) {
+      return 0;
+    }
+  });
+  const [pinSettingsForm, setPinSettingsForm] = useState({ currentPin: '', newPin: '', confirmPin: '' });
 
   // Estado para Modal Personalizado Profesional de Confirmación (en el centro)
   const [confirmModalData, setConfirmModalData] = useState(null);
@@ -652,18 +705,18 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
   }, []);
 
-  const handleInstallClick = () => {
-    // Descarga directa del archivo APK oficial de la aplicación Android
-    try {
-      const link = document.createElement('a');
-      link.href = '/que-chimba-parce.apk';
-      link.download = 'Que-Chimba-Parce.apk';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } catch(e) {}
+  const isIOSDevice = () => {
+    return typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
+  };
 
-    // Si la App cuenta además con la función PWA nativa de Android/Chrome
+  const handleInstallClick = () => {
+    // En iPhone / iPad (iOS), mostrar la guía visual interactiva de 2 toques para Safari
+    if (isIOSDevice()) {
+      setShowInstallGuide(true);
+      return;
+    }
+
+    // Si el navegador cuenta con el prompt PWA nativo de Android/Chrome
     if (deferredPrompt) {
       try {
         deferredPrompt.prompt();
@@ -672,20 +725,38 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
             setDeferredPrompt(null);
           }
         });
+        return;
       } catch(e) {}
-    } else {
-      setShowInstallGuide(true);
     }
+
+    // En Android o Desktop sin prompt nativo, abrir el modal con la guía e instalación
+    setShowInstallGuide(true);
   };
 
-  // Guardar y sincronizar la lista de pedidos y estado del negocio con la nube en tiempo real
-  const saveOrdersToCloudAndLocal = async (newOrdersList, currentOpenStatus = isBusinessOpen, forceOverride = false) => {
+  // Guardar y sincronizar la lista de pedidos, estado del negocio, carta y PIN de administrador con la nube en tiempo real
+  const saveOrdersToCloudAndLocal = async (
+    newOrdersList,
+    currentOpenStatus = isBusinessOpen,
+    forceOverride = false,
+    nextMenuOverrides = menuOverrides,
+    nextMenuUpdatedAt = menuUpdatedAt,
+    nextAdminPin = adminPin,
+    nextAdminPinUpdatedAt = adminPinUpdatedAt
+  ) => {
     let finalOrdersList = newOrdersList;
 
     setOrdersHistory(finalOrdersList);
     localStorage.setItem('pq_chimba_orders', JSON.stringify(finalOrdersList));
 
-    const payloadStr = JSON.stringify({ orders: finalOrdersList, isOpen: currentOpenStatus, isChatbotEnabled });
+    const payloadStr = JSON.stringify({
+      orders: finalOrdersList,
+      isOpen: currentOpenStatus,
+      isChatbotEnabled,
+      menuOverrides: nextMenuOverrides,
+      menuUpdatedAt: nextMenuUpdatedAt,
+      adminPin: nextAdminPin,
+      adminPinUpdatedAt: nextAdminPinUpdatedAt
+    });
 
     // 1. Guardar en Vercel Backend /api/orders (Aislado de excepciones de Chrome)
     try {
@@ -701,7 +772,17 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
       fetch('https://api.restful-api.dev/objects/ff8081819ff5b11001a00bc5b83a2ee8', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: "ParceQueChimbaOrders", data: { orders: finalOrdersList, isOpen: currentOpenStatus } })
+        body: JSON.stringify({
+          name: "ParceQueChimbaOrders",
+          data: {
+            orders: finalOrdersList,
+            isOpen: currentOpenStatus,
+            menuOverrides: nextMenuOverrides,
+            menuUpdatedAt: nextMenuUpdatedAt,
+            adminPin: nextAdminPin,
+            adminPinUpdatedAt: nextAdminPinUpdatedAt
+          }
+        })
       }).catch(() => {});
     } catch (err) {}
 
@@ -713,6 +794,33 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
         body: payloadStr
       }).catch(() => {});
     } catch (err) {}
+  };
+
+  // Actualizar precio o estado Agotado/Disponible de cualquier producto o bebida y publicarlo en la nube
+  const updateMenuOverride = (itemId, changes) => {
+    const nowTs = Date.now();
+    const updatedOverrides = {
+      ...menuOverrides,
+      [itemId]: {
+        ...(menuOverrides[itemId] || {}),
+        ...changes
+      }
+    };
+    setMenuOverrides(updatedOverrides);
+    setMenuUpdatedAt(nowTs);
+    localStorage.setItem('pq_chimba_menu_overrides', JSON.stringify(updatedOverrides));
+    localStorage.setItem('pq_chimba_menu_updated_at', String(nowTs));
+    saveOrdersToCloudAndLocal(ordersHistory, isBusinessOpen, true, updatedOverrides, nowTs);
+  };
+
+  const resetAllMenuOverrides = () => {
+    if (!confirm('¿Restablecer todos los precios a los originales y marcar todos los productos como disponibles?')) return;
+    const nowTs = Date.now();
+    setMenuOverrides({});
+    setMenuUpdatedAt(nowTs);
+    localStorage.setItem('pq_chimba_menu_overrides', JSON.stringify({}));
+    localStorage.setItem('pq_chimba_menu_updated_at', String(nowTs));
+    saveOrdersToCloudAndLocal(ordersHistory, isBusinessOpen, true, {}, nowTs);
   };
 
   // Escuchar y sincronizar automáticamente pedidos desde la nube en tiempo real desde /api/orders
@@ -734,11 +842,23 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
 
       // También intentar sincronizar desde la Nube Persistente Global
       let directCloudOrders = [];
+      let directMenuOverrides = null;
+      let directMenuUpdatedAt = 0;
+      let directAdminPin = null;
+      let directAdminPinUpdatedAt = 0;
       try {
         const directCloudRes = await fetch(`https://api.restful-api.dev/objects/ff8081819ff5b11001a00bc5b83a2ee8?nocache=${ts}`);
         if (directCloudRes && directCloudRes.ok) {
           const directData = await directCloudRes.json();
           if (Array.isArray(directData?.data?.orders)) directCloudOrders = directData.data.orders;
+          if (directData?.data?.menuOverrides && typeof directData.data.menuOverrides === 'object') {
+            directMenuOverrides = directData.data.menuOverrides;
+            directMenuUpdatedAt = Number(directData.data.menuUpdatedAt || 0);
+          }
+          if (directData?.data?.adminPin && typeof directData.data.adminPin === 'string') {
+            directAdminPin = directData.data.adminPin;
+            directAdminPinUpdatedAt = Number(directData.data.adminPinUpdatedAt || 0);
+          }
         }
       } catch(e) {}
 
@@ -773,6 +893,57 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
           const mergedList = Array.from(mergedMap.values());
           setOrdersHistory(mergedList);
           localStorage.setItem('pq_chimba_orders', JSON.stringify(mergedList));
+
+          // Sincronizar carta dinámica (precios y productos agotados) si hay una versión más reciente en la nube
+          const apiMenuOverrides = (data.menuOverrides && typeof data.menuOverrides === 'object') ? data.menuOverrides : null;
+          const apiMenuUpdatedAt = Number(data.menuUpdatedAt || 0);
+          const localMenuUpdatedAt = Number(localStorage.getItem('pq_chimba_menu_updated_at') || 0);
+
+          let bestMenu = null;
+          let bestTs = localMenuUpdatedAt;
+          if (apiMenuOverrides && apiMenuUpdatedAt > bestTs) {
+            bestMenu = apiMenuOverrides;
+            bestTs = apiMenuUpdatedAt;
+          }
+          if (directMenuOverrides && directMenuUpdatedAt > bestTs) {
+            bestMenu = directMenuOverrides;
+            bestTs = directMenuUpdatedAt;
+          }
+          if (bestMenu) {
+            setMenuOverrides(bestMenu);
+            setMenuUpdatedAt(bestTs);
+            localStorage.setItem('pq_chimba_menu_overrides', JSON.stringify(bestMenu));
+            localStorage.setItem('pq_chimba_menu_updated_at', String(bestTs));
+          }
+
+          // Sincronizar PIN de administrador desde la nube
+          const apiPin = typeof data.adminPin === 'string' ? data.adminPin : null;
+          const apiPinTs = Number(data.adminPinUpdatedAt || 0);
+          const localPinTs = Number(localStorage.getItem('pq_chimba_admin_pin_updated_at') || 0);
+          let bestPin = null;
+          let bestPinTs = localPinTs;
+          if (apiPin && apiPinTs > bestPinTs) {
+            bestPin = apiPin;
+            bestPinTs = apiPinTs;
+          }
+          if (directAdminPin && directAdminPinUpdatedAt > bestPinTs) {
+            bestPin = directAdminPin;
+            bestPinTs = directAdminPinUpdatedAt;
+          }
+          if (bestPin) {
+            setAdminPin(bestPin);
+            setAdminPinUpdatedAt(bestPinTs);
+            localStorage.setItem('pq_chimba_admin_pin', bestPin);
+            localStorage.setItem('pq_chimba_admin_pin_updated_at', String(bestPinTs));
+          }
+        }
+      } else if (directMenuOverrides) {
+        const localMenuUpdatedAt = Number(localStorage.getItem('pq_chimba_menu_updated_at') || 0);
+        if (directMenuUpdatedAt > localMenuUpdatedAt) {
+          setMenuOverrides(directMenuOverrides);
+          setMenuUpdatedAt(directMenuUpdatedAt);
+          localStorage.setItem('pq_chimba_menu_overrides', JSON.stringify(directMenuOverrides));
+          localStorage.setItem('pq_chimba_menu_updated_at', String(directMenuUpdatedAt));
         }
       }
     } catch (err) {}
@@ -799,17 +970,23 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
       }).catch(() => {});
     }
 
-    // GARANTIZADO: La web SIEMPRE abre en la vista de Menú para el cliente
-    setIsAdminOpen(false);
-    setActiveView('menu');
-
-    // Limpiar cualquier parámetro de admin en la URL al cargar
-    if (window.location.search.includes('admin') || window.location.hash.includes('admin')) {
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('admin');
-        window.history.replaceState({}, document.title, url.pathname);
-      } catch(e) {}
+    // Si el dueño ancló el acceso directo de Admin (?admin=1) y su celular ya es de confianza, abrir directo el Panel Admin
+    const wantsAdminDirect = window.location.search.includes('admin=1');
+    const hasTrustedSession = localStorage.getItem('pq_chimba_admin_auth') === 'true';
+    if (wantsAdminDirect && hasTrustedSession) {
+      setIsAdminAuthenticated(true);
+      setIsAdminOpen(true);
+      setActiveView('admin');
+    } else {
+      setIsAdminOpen(false);
+      setActiveView('menu');
+      if (window.location.search.includes('admin') || window.location.hash.includes('admin')) {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('admin');
+          window.history.replaceState({}, document.title, url.pathname);
+        } catch(e) {}
+      }
     }
 
     const checkSchedule = () => {
@@ -894,6 +1071,10 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
   const [flavorModalItem, setFlavorModalItem] = useState(null);
 
   const addToCart = (item, chosenFlavor = null) => {
+    if (item.soldOut) {
+      alert(`😔 Lo sentimos, "${item.name}" está agotado temporalmente.`);
+      return;
+    }
     if (!isBusinessOpen) {
       setShowClosedModal(true);
       return;
@@ -1137,14 +1318,52 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
     settleDriverPayout(driverName);
   };
 
-  // Función para autenticar al dueño (acepta PIN 2528 o cualquier intento)
+  // Función para autenticar al dueño y guardar dispositivo como confiable si está marcado
   const handlePinSubmit = (e) => {
     if (e) e.preventDefault();
+    if (adminPinInput.trim() !== adminPin) {
+      alert('❌ Contraseña / PIN incorrecto. Verifica tu clave de administración.');
+      setAdminPinInput('');
+      return;
+    }
     setIsAdminAuthenticated(true);
-    localStorage.setItem('pq_chimba_admin_auth', 'true');
+    if (isAdminTrusted) {
+      localStorage.setItem('pq_chimba_admin_auth', 'true');
+      localStorage.setItem('pq_chimba_admin_trusted', 'true');
+    } else {
+      localStorage.removeItem('pq_chimba_admin_auth');
+      localStorage.setItem('pq_chimba_admin_trusted', 'false');
+    }
     setAdminPinInput('');
     setIsAdminOpen(true);
     setActiveView('admin');
+  };
+
+  // Cambiar contraseña / PIN desde Ajustes del Panel Admin y sincronizar en la Nube
+  const handleChangeAdminPin = (e) => {
+    e.preventDefault();
+    const { currentPin, newPin, confirmPin } = pinSettingsForm;
+    if (currentPin.trim() !== adminPin) {
+      alert('❌ La contraseña actual no coincide.');
+      return;
+    }
+    if (!newPin.trim() || newPin.trim().length < 4) {
+      alert('⚠️ La nueva contraseña debe tener al menos 4 caracteres o dígitos.');
+      return;
+    }
+    if (newPin.trim() !== confirmPin.trim()) {
+      alert('⚠️ Las dos contraseñas nuevas no coinciden.');
+      return;
+    }
+    const cleanNew = newPin.trim();
+    const nowTs = Date.now();
+    setAdminPin(cleanNew);
+    setAdminPinUpdatedAt(nowTs);
+    localStorage.setItem('pq_chimba_admin_pin', cleanNew);
+    localStorage.setItem('pq_chimba_admin_pin_updated_at', String(nowTs));
+    saveOrdersToCloudAndLocal(ordersHistory, isBusinessOpen, true, menuOverrides, menuUpdatedAt, cleanNew, nowTs);
+    setPinSettingsForm({ currentPin: '', newPin: '', confirmPin: '' });
+    alert('✅ ¡Contraseña actualizada y sincronizada en la Nube para todos los celulares!');
   };
 
   // Función para exportar contabilidad a CSV (Excel)
@@ -1279,7 +1498,7 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
             </div>
           )}
 
-          {/* Banner Promocional Animado del Paisa Montañero (Incentivo App Android PWA) */}
+          {/* Banner Promocional Animado del Paisa Montañero (Incentivo App iPhone / Android PWA) */}
           <motion.div 
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
@@ -1292,10 +1511,12 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
             <div className="flex-1 text-left">
               <div className="flex items-center gap-1">
                 <span className="text-amber-400 font-black text-xs uppercase tracking-wide">¡EPA PARCE! 🤠📱</span>
-                <span className="text-[9px] bg-amber-500 text-black font-black px-1.5 py-0.2 rounded-full uppercase">Android App</span>
+                <span className="text-[9px] bg-gradient-to-r from-amber-400 to-amber-600 text-black font-black px-1.5 py-0.2 rounded-full uppercase">
+                  {isIOSDevice() ? 'iPhone App 🍎' : 'App Móvil 📱'}
+                </span>
               </div>
               <p className="text-[10px] text-gray-200 font-semibold leading-tight mt-0.5">
-                ¡Instala nuestra App en tu celular y ten tus pedidos a la mano!
+                {isIOSDevice() ? '¡Agrega la App a la pantalla de tu iPhone en 2 toques!' : '¡Instala la App en tu celular y ten tus pedidos a la mano!'}
               </p>
               
               <button
@@ -1303,8 +1524,8 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                 onClick={handleInstallClick}
                 className="mt-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black font-black text-[10px] px-3 py-1 rounded-xl shadow-md flex items-center gap-1 transition-transform active:scale-95 cursor-pointer"
               >
-                <span>📲</span>
-                <span>Instalar App 1-Clic</span>
+                <span>{isIOSDevice() ? '🍎' : '📲'}</span>
+                <span>{isIOSDevice() ? 'Agregar a Inicio (iPhone)' : 'Instalar App en Celular'}</span>
               </button>
             </div>
           </motion.div>
@@ -1333,7 +1554,6 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
               perros: '🌭',
               salchipapas: '🍟',
               alitas: '🍗',
-              dorilocos: '🌮',
               'cajita-feliz': '🎁',
               picadas: '🥩',
               adicionales: '🧀',
@@ -1400,7 +1620,7 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
         </div>
 
         <main className="p-4 max-w-md mx-auto relative z-10">
-        {menuData.map((category, catIndex) => (
+        {effectiveMenuData.map((category, catIndex) => (
           <section key={category.id} id={category.id} className="mb-12 scroll-mt-24">
             <motion.h2 
               initial={{ opacity: 0, x: -20 }}
@@ -1419,12 +1639,23 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                   viewport={{ once: true, margin: "-50px" }}
                   transition={{ delay: index * 0.1 }}
                   whileHover={{ scale: 1.02, boxShadow: "0 0 20px rgba(255,107,0,0.3)", borderColor: "rgba(255,107,0,0.5)" }}
-                  className="bg-[#1e1e1e] rounded-xl p-4 shadow-lg border border-gray-800 flex flex-col justify-between transition-colors"
+                  className={`rounded-xl p-4 shadow-lg border flex flex-col justify-between transition-colors ${
+                    item.soldOut
+                      ? 'bg-[#161212] border-red-900/60 opacity-75'
+                      : 'bg-[#1e1e1e] border-gray-800'
+                  }`}
                 >
                   <div>
-                    <div className="flex justify-between items-start mb-2">
+                    <div className="flex justify-between items-start mb-2 gap-2">
                       <h3 className="font-bold text-lg leading-tight w-3/4">{item.name}</h3>
-                      <span className="font-black text-[var(--color-brand-orange)] text-lg">{item.price.toFixed(2)}€</span>
+                      {item.soldOut ? (
+                        <div className="text-right shrink-0">
+                          <span className="bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider block">🔴 AGOTADO</span>
+                          <span className="font-bold text-gray-500 text-xs line-through">{item.price.toFixed(2)}€</span>
+                        </div>
+                      ) : (
+                        <span className="font-black text-[var(--color-brand-orange)] text-lg">{item.price.toFixed(2)}€</span>
+                      )}
                     </div>
                     <p className="text-sm text-gray-400 mb-3">{item.description}</p>
 
@@ -1440,12 +1671,17 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                     )}
                   </div>
                   <motion.button 
-                    whileTap={{ scale: 0.95 }}
-                    whileHover={{ backgroundColor: "#e66000" }}
+                    whileTap={item.soldOut ? undefined : { scale: 0.95 }}
+                    whileHover={item.soldOut ? undefined : { backgroundColor: "#e66000" }}
+                    disabled={item.soldOut}
                     onClick={() => addToCart(item)}
-                    className="w-full bg-[var(--color-brand-orange)] text-white font-bold py-3 rounded-lg shadow-md flex justify-center items-center gap-2"
+                    className={`w-full font-bold py-3 rounded-lg shadow-md flex justify-center items-center gap-2 ${
+                      item.soldOut
+                        ? 'bg-red-950/70 text-red-300 border border-red-800/60 cursor-not-allowed'
+                        : 'bg-[var(--color-brand-orange)] text-white cursor-pointer'
+                    }`}
                   >
-                    Añadir al carrito
+                    {item.soldOut ? '🔴 Agotado Temporalmente' : 'Añadir al carrito'}
                   </motion.button>
                 </motion.div>
               ))}
@@ -1754,13 +1990,24 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
 
                 <input
                   type="password"
-                  maxLength={6}
+                  inputMode="numeric"
+                  maxLength={8}
                   value={adminPinInput}
                   onChange={e => setAdminPinInput(e.target.value)}
-                  placeholder="••••"
-                  className="w-44 bg-black border-2 border-[var(--color-brand-orange)] rounded-2xl p-4 text-center text-3xl tracking-widest text-white mb-6 outline-none shadow-[0_0_20px_rgba(255,107,0,0.3)]"
+                  placeholder="Clave / PIN"
+                  className="w-48 bg-black border-2 border-[var(--color-brand-orange)] rounded-2xl p-4 text-center text-2xl tracking-widest text-white mb-4 outline-none shadow-[0_0_20px_rgba(255,107,0,0.3)]"
                   autoFocus
                 />
+
+                <label className="flex items-center gap-2 text-xs text-emerald-300 font-bold mb-5 cursor-pointer bg-emerald-950/40 border border-emerald-700/50 px-3.5 py-2.5 rounded-xl">
+                  <input
+                    type="checkbox"
+                    checked={isAdminTrusted}
+                    onChange={e => setIsAdminTrusted(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500"
+                  />
+                  <span>📱 Guardar y mantener sesión iniciada en este celular</span>
+                </label>
 
                 <button type="submit" className="w-full bg-gradient-to-r from-[var(--color-brand-orange)] to-[var(--color-brand-yellow)] text-black font-black py-3.5 rounded-xl shadow-lg cursor-pointer hover:opacity-90 transition-opacity">
                   Ingresar al Panel
@@ -1868,6 +2115,14 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
 
                       <button
                         type="button"
+                        onClick={handleInstallClick}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl font-black text-xs cursor-pointer shadow border border-emerald-400 active:scale-95 transition-transform"
+                      >
+                        📲 Anclar App al Celular
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => {
                           if ('serviceWorker' in navigator) {
                             navigator.serviceWorker.getRegistrations().then(regs => {
@@ -1889,10 +2144,12 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                 <div className="flex flex-wrap gap-2 border-b border-gray-800 pb-3 mb-4">
                   {[
                     { id: 'sales', icon: '⚡', label: 'Pedidos & Cocina' },
+                    { id: 'menu', icon: '🍔', label: 'Carta & Precios' },
                     { id: 'crm', icon: '👥', label: 'CRM Clientes' },
                     { id: 'inventory', icon: '📦', label: 'Inventario' },
                     { id: 'drivers', icon: '🛵', label: 'Repartidores' },
-                    { id: 'reports', icon: '📊', label: 'Contabilidad' }
+                    { id: 'reports', icon: '📊', label: 'Contabilidad' },
+                    { id: 'settings', icon: '⚙️', label: 'Ajustes' }
                   ].map(tab => (
                     <button
                       key={tab.id}
@@ -2638,6 +2895,156 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                 </div>
               )}
 
+              {/* TAB 1B: GESTIÓN DE CARTA, PRECIOS Y AGOTADOS (DESDE CELULAR) */}
+              {adminTab === 'menu' && (
+                <div className="space-y-4">
+                  <div className="bg-[#1e1e1e] p-4 rounded-2xl border border-amber-500/40 flex justify-between items-center flex-wrap gap-2">
+                    <div>
+                      <h3 className="text-base font-black text-amber-400 flex items-center gap-2">
+                        <span>🍔</span> Editar Carta, Precios y Agotados
+                      </h3>
+                      <p className="text-xs text-gray-400">Cualquier cambio aquí se guarda en la Nube y lo ven todos los clientes al instante.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={resetAllMenuOverrides}
+                      className="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+                    >
+                      🔄 Restablecer Originales
+                    </button>
+                  </div>
+
+                  {/* Buscador + Filtros de Categoría (Destacando Bebidas) */}
+                  <div className="space-y-2.5">
+                    <input
+                      type="text"
+                      value={menuAdminSearch}
+                      onChange={e => setMenuAdminSearch(e.target.value)}
+                      placeholder="🔍 Buscar producto o bebida (ej: Postobón, Coca-Cola, Burger...)"
+                      className="w-full bg-black border border-gray-700 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setMenuAdminFilter('all')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                          menuAdminFilter === 'all' ? 'bg-amber-500 text-black border-amber-400' : 'bg-[#181818] text-gray-400 border-gray-800'
+                        }`}
+                      >
+                        📋 Todos
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMenuAdminFilter('bebidas')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                          menuAdminFilter === 'bebidas' ? 'bg-cyan-500 text-black border-cyan-300' : 'bg-[#181818] text-cyan-300 border-cyan-900/60'
+                        }`}
+                      >
+                        🥤 Bebidas & Jugos
+                      </button>
+                      {effectiveMenuData.filter(c => c.id !== 'bebidas').map(cat => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setMenuAdminFilter(cat.id)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                            menuAdminFilter === cat.id ? 'bg-amber-500 text-black border-amber-400' : 'bg-[#181818] text-gray-400 border-gray-800'
+                          }`}
+                        >
+                          {cat.title}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Listado Editable Móvil-First */}
+                  <div className="space-y-4">
+                    {effectiveMenuData
+                      .filter(cat => menuAdminFilter === 'all' || cat.id === menuAdminFilter)
+                      .map(cat => {
+                        const filteredItems = cat.items.filter(i =>
+                          !menuAdminSearch.trim() ||
+                          i.name.toLowerCase().includes(menuAdminSearch.toLowerCase())
+                        );
+                        if (filteredItems.length === 0) return null;
+
+                        return (
+                          <div key={cat.id} className="space-y-2">
+                            <h4 className="text-xs font-black uppercase tracking-wider text-amber-400 border-b border-gray-800 pb-1">
+                              {cat.title} ({filteredItems.length})
+                            </h4>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {filteredItems.map(item => (
+                                <div
+                                  key={item.id}
+                                  className={`p-3.5 rounded-2xl border space-y-2.5 transition-all ${
+                                    item.soldOut
+                                      ? 'bg-red-950/20 border-red-700/60'
+                                      : 'bg-[#181818] border-gray-800'
+                                  }`}
+                                >
+                                  <div className="flex justify-between items-start gap-2">
+                                    <div className="flex-1">
+                                      <h5 className="font-black text-sm text-white leading-tight">{item.name}</h5>
+                                      <span className="text-[11px] text-gray-400">
+                                        {item.soldOut ? '🔴 Oculto para compra (Agotado)' : '🟢 Disponible en la carta'}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateMenuOverride(item.id, { soldOut: !item.soldOut })}
+                                      className={`px-3 py-1.5 rounded-xl text-xs font-black border shrink-0 cursor-pointer active:scale-95 transition-transform ${
+                                        item.soldOut
+                                          ? 'bg-red-600 hover:bg-red-500 text-white border-red-400'
+                                          : 'bg-emerald-950 hover:bg-emerald-800 text-emerald-400 border-emerald-700'
+                                      }`}
+                                    >
+                                      {item.soldOut ? '🔴 AGOTADO' : '🟢 DISPONIBLE'}
+                                    </button>
+                                  </div>
+
+                                  <div className="flex items-center justify-between gap-2 bg-black/60 p-2 rounded-xl border border-gray-800">
+                                    <span className="text-[11px] text-gray-400 font-bold">Precio (€):</span>
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => updateMenuOverride(item.id, { price: Math.max(0, +(item.price - 0.5).toFixed(2)) })}
+                                        className="bg-gray-800 hover:bg-gray-700 text-white font-black px-2.5 py-1 rounded-lg text-xs cursor-pointer"
+                                      >
+                                        -0.50€
+                                      </button>
+                                      <input
+                                        type="number"
+                                        step="0.10"
+                                        min="0"
+                                        value={item.price}
+                                        onChange={e => {
+                                          const val = parseFloat(e.target.value);
+                                          if (!Number.isNaN(val) && val >= 0) {
+                                            updateMenuOverride(item.id, { price: +val.toFixed(2) });
+                                          }
+                                        }}
+                                        className="w-20 bg-[#141414] border border-amber-500/50 rounded-lg py-1 px-2 text-center font-mono font-black text-amber-300 text-sm outline-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => updateMenuOverride(item.id, { price: +(item.price + 0.5).toFixed(2) })}
+                                        className="bg-amber-500 hover:bg-amber-400 text-black font-black px-2.5 py-1 rounded-lg text-xs cursor-pointer"
+                                      >
+                                        +0.50€
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
               {/* TAB 2: CRM DE CLIENTES */}
               {adminTab === 'crm' && (
                 <div className="space-y-4">
@@ -2935,6 +3342,123 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                       </div>
                     );
                   })()}
+                </div>
+              )}
+
+              {/* TAB 6: AJUSTES DE SEGURIDAD, CONTRASEÑA Y SESIÓN EN CELULAR */}
+              {adminTab === 'settings' && (
+                <div className="space-y-4">
+                  <div className="bg-[#1e1e1e] p-4 rounded-2xl border border-amber-500/40 space-y-3">
+                    <div>
+                      <h3 className="text-base font-black text-amber-400 flex items-center gap-2">
+                        <span>🔐</span> Cambiar Contraseña / PIN del Panel Admin
+                      </h3>
+                      <p className="text-xs text-gray-400 mt-1">
+                        La nueva clave se guarda en la Nube y aplica al instante en todos los celulares desde donde ingresen al panel.
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleChangeAdminPin} className="space-y-3 pt-2">
+                      <div>
+                        <label className="text-[11px] font-bold text-gray-400 block mb-1">Contraseña / PIN actual</label>
+                        <input
+                          required
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={12}
+                          value={pinSettingsForm.currentPin}
+                          onChange={e => setPinSettingsForm({ ...pinSettingsForm, currentPin: e.target.value })}
+                          placeholder="Ej: 1234"
+                          className="w-full bg-black border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400 font-mono tracking-widest"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[11px] font-bold text-gray-400 block mb-1">Nueva contraseña (mín. 4)</label>
+                          <input
+                            required
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={12}
+                            value={pinSettingsForm.newPin}
+                            onChange={e => setPinSettingsForm({ ...pinSettingsForm, newPin: e.target.value })}
+                            placeholder="Nueva clave"
+                            className="w-full bg-black border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400 font-mono tracking-widest"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-gray-400 block mb-1">Confirmar nueva contraseña</label>
+                          <input
+                            required
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={12}
+                            value={pinSettingsForm.confirmPin}
+                            onChange={e => setPinSettingsForm({ ...pinSettingsForm, confirmPin: e.target.value })}
+                            placeholder="Repite la clave"
+                            className="w-full bg-black border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-400 font-mono tracking-widest"
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full bg-gradient-to-r from-[var(--color-brand-orange)] to-[var(--color-brand-yellow)] text-black font-black py-3 rounded-xl text-xs shadow-lg cursor-pointer active:scale-95 transition-transform"
+                      >
+                        💾 Guardar Nueva Contraseña en la Nube
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* Sesión Guardada y Acceso Rápido desde cualquier Celular */}
+                  <div className="bg-[#1e1e1e] p-4 rounded-2xl border border-gray-800 space-y-3">
+                    <h4 className="text-sm font-black text-emerald-400 flex items-center gap-2">
+                      <span>📱</span> Sesión y Anclaje en este Celular
+                    </h4>
+
+                    <label className="flex items-center justify-between gap-3 bg-black/50 p-3 rounded-xl border border-gray-800 cursor-pointer">
+                      <div>
+                        <span className="text-xs font-bold text-white block">Mantener sesión iniciada en este celular</span>
+                        <span className="text-[11px] text-gray-400">Si está activo, al abrir el Panel Admin desde este teléfono no volverá a pedir contraseña.</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={isAdminTrusted}
+                        onChange={e => {
+                          const checked = e.target.checked;
+                          setIsAdminTrusted(checked);
+                          localStorage.setItem('pq_chimba_admin_trusted', checked ? 'true' : 'false');
+                          if (checked) {
+                            localStorage.setItem('pq_chimba_admin_auth', 'true');
+                          } else {
+                            localStorage.removeItem('pq_chimba_admin_auth');
+                          }
+                        }}
+                        className="w-5 h-5 accent-emerald-500 shrink-0"
+                      />
+                    </label>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={handleInstallClick}
+                        className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black py-2.5 px-3 rounded-xl text-xs shadow cursor-pointer"
+                      >
+                        📲 Anclar App al Inicio del Celular
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText('https://parcequechimba.com/?admin=1');
+                          alert('🔗 Enlace directo copiado: https://parcequechimba.com/?admin=1');
+                        }}
+                        className="bg-black hover:bg-gray-900 text-amber-300 border border-amber-500/40 font-bold py-2.5 px-3 rounded-xl text-xs cursor-pointer"
+                      >
+                        🔗 Copiar Link Admin
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
             </motion.div>
@@ -3308,53 +3832,61 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
               exit={{ scale: 0.9, opacity: 0 }}
               className="bg-[#141414] w-full max-w-sm rounded-3xl p-6 relative z-10 border border-orange-500/40 shadow-[0_0_50px_rgba(255,107,0,0.4)] text-center space-y-4 pointer-events-auto"
             >
-              <div className="w-16 h-16 bg-gradient-to-tr from-orange-500 to-yellow-400 rounded-2xl mx-auto flex items-center justify-center text-3xl shadow-lg animate-bounce">
-                📲
+              <div className="w-16 h-16 bg-gradient-to-tr from-amber-500 via-orange-500 to-yellow-400 rounded-2xl mx-auto flex items-center justify-center text-3xl shadow-lg animate-bounce border border-amber-400/50">
+                {isIOSDevice() ? '🍎' : '📲'}
               </div>
-              <h3 className="text-xl font-black text-white">Instalar en Pantalla de Inicio</h3>
+              <h3 className="text-xl font-black text-white">
+                {isIOSDevice() ? 'Instalar en iPhone (iOS)' : 'Instalar en Pantalla de Inicio'}
+              </h3>
               
-              <div className="bg-black/60 p-4 rounded-2xl border border-gray-800 text-left text-xs space-y-3.5 text-gray-300">
-                <div>
-                  <p className="font-black text-yellow-400 text-sm flex items-center gap-1.5 mb-1">
-                    <span>📱</span> iPhone (Safari o Google Chrome):
+              <div className="bg-black/70 p-4 rounded-2xl border border-amber-500/30 text-left text-xs space-y-3.5 text-gray-300 backdrop-blur-md">
+                {/* SECCIÓN ESPECIAL IPHONE */}
+                <div className={isIOSDevice() ? 'p-1 bg-amber-500/10 rounded-xl border border-amber-500/30' : ''}>
+                  <p className="font-black text-yellow-400 text-sm flex items-center gap-1.5 mb-1.5">
+                    <span>🍎</span> <strong>iPhone / iPad (Safari):</strong>
                   </p>
-                  <p className="text-[11px] text-gray-400 mb-2">En iPhone, Apple permite agregar el icono en 2 toques:</p>
-                  <ol className="space-y-1.5 text-gray-200 font-medium">
-                    <li className="flex items-center gap-2 bg-[#1e1e1e] p-2 rounded-xl border border-gray-800">
-                      <span className="bg-amber-500 text-black w-5 h-5 rounded-full font-black text-[11px] flex items-center justify-center flex-shrink-0">1</span>
-                      <span>Toca el botón <strong>Compartir 📤</strong> (abajo en Safari o arriba en Chrome).</span>
+                  <p className="text-[11px] text-gray-300 mb-2 font-medium">Apple permite tener la App en tu pantalla de inicio en 2 toques:</p>
+                  <ol className="space-y-2 text-gray-200 font-medium">
+                    <li className="flex items-center gap-2 bg-[#1e1e1e] p-2.5 rounded-xl border border-gray-800 shadow-sm">
+                      <span className="bg-gradient-to-r from-amber-400 to-amber-600 text-black w-6 h-6 rounded-full font-black text-xs flex items-center justify-center flex-shrink-0">1</span>
+                      <span>Toca el botón <strong>Compartir ⎋ / 📤</strong> (en la barra inferior de Safari).</span>
                     </li>
-                    <li className="flex items-center gap-2 bg-[#1e1e1e] p-2 rounded-xl border border-gray-800">
-                      <span className="bg-amber-500 text-black w-5 h-5 rounded-full font-black text-[11px] flex items-center justify-center flex-shrink-0">2</span>
-                      <span>Baja y selecciona <strong>"Agregar a inicio" ➕</strong></span>
+                    <li className="flex items-center gap-2 bg-[#1e1e1e] p-2.5 rounded-xl border border-gray-800 shadow-sm">
+                      <span className="bg-gradient-to-r from-amber-400 to-amber-600 text-black w-6 h-6 rounded-full font-black text-xs flex items-center justify-center flex-shrink-0">2</span>
+                      <span>Desliza y selecciona <strong>"Agregar a inicio" ➕</strong></span>
                     </li>
                   </ol>
                 </div>
 
-                <div className="pt-3 border-t border-gray-800">
-                  <p className="font-black text-orange-400 text-sm flex items-center gap-1.5 mb-1">
-                    <span>🤖</span> Android (Google Chrome):
-                  </p>
-                  <ol className="space-y-1 text-gray-300 text-[11px]">
-                    <li>Toca los 3 puntos <strong>⋮</strong> arriba a la derecha ➔ <strong>"Instalar Aplicación"</strong>.</li>
-                  </ol>
-                </div>
+                {/* SECCIÓN ANDROID */}
+                {!isIOSDevice() && (
+                  <div className="pt-3 border-t border-gray-800">
+                    <p className="font-black text-orange-400 text-sm flex items-center gap-1.5 mb-1">
+                      <span>🤖</span> Android (Google Chrome):
+                    </p>
+                    <ol className="space-y-1 text-gray-300 text-[11px]">
+                      <li>Toca los 3 puntos <strong>⋮</strong> arriba a la derecha ➔ <strong>"Instalar Aplicación"</strong>.</li>
+                    </ol>
+                  </div>
+                )}
               </div>
 
-              <a 
-                href="/que-chimba-parce.apk"
-                download="Que-Chimba-Parce.apk"
-                onClick={() => setShowInstallGuide(false)}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3.5 rounded-xl shadow-lg text-sm flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.02] transition-transform text-center block"
-              >
-                <span>⬇️</span> Descargar App Directa (APK 2.7 MB)
-              </a>
+              {!isIOSDevice() && (
+                <a 
+                  href="/que-chimba-parce.apk"
+                  download="Que-Chimba-Parce.apk"
+                  onClick={() => setShowInstallGuide(false)}
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3.5 rounded-xl shadow-lg text-sm flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.02] transition-transform text-center block"
+                >
+                  <span>⬇️</span> Descargar APK Directa (Android 2.7 MB)
+                </a>
+              )}
 
               <button 
                 onClick={() => setShowInstallGuide(false)}
                 className="w-full bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold py-2.5 rounded-xl text-xs cursor-pointer transition-colors"
               >
-                Cerrar Guía
+                Entendido / Cerrar
               </button>
             </motion.div>
           </div>

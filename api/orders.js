@@ -1,6 +1,10 @@
 let memoryStore = {
   orders: [],
   isOpen: true,
+  menuOverrides: {},
+  menuUpdatedAt: 0,
+  adminPin: "1234",
+  adminPinUpdatedAt: 0,
   lastUpdate: new Date().toISOString()
 };
 
@@ -43,6 +47,23 @@ export default async function handler(req, res) {
       }
 
       memoryStore.isOpen = isOpen;
+
+      const incomingMenu = body?.menuOverrides || body?.data?.menuOverrides;
+      const incomingMenuUpdatedAt = Number(body?.menuUpdatedAt || body?.data?.menuUpdatedAt || 0);
+      if (incomingMenu && typeof incomingMenu === 'object') {
+        if (incomingMenuUpdatedAt >= (memoryStore.menuUpdatedAt || 0)) {
+          memoryStore.menuOverrides = incomingMenu;
+          memoryStore.menuUpdatedAt = incomingMenuUpdatedAt || Date.now();
+        }
+      }
+
+      const incomingPin = body?.adminPin || body?.data?.adminPin;
+      const incomingPinUpdatedAt = Number(body?.adminPinUpdatedAt || body?.data?.adminPinUpdatedAt || 0);
+      if (incomingPin && typeof incomingPin === 'string' && incomingPinUpdatedAt >= (memoryStore.adminPinUpdatedAt || 0)) {
+        memoryStore.adminPin = incomingPin;
+        memoryStore.adminPinUpdatedAt = incomingPinUpdatedAt || Date.now();
+      }
+
       memoryStore.lastUpdate = new Date().toISOString();
 
       return res.status(200).json(memoryStore);

@@ -38,13 +38,6 @@ export const menuData = [
     ]
   },
   {
-    id: 'dorilocos',
-    title: 'Dorilocos',
-    items: [
-      { id: 'd1', name: 'Dorilocos', description: 'Doritos & Nachos, carne molida, pico de gallo, queso y maíz (Guacamole) o Salsa de la Casa.', price: 6 }
-    ]
-  },
-  {
     id: 'cajita-feliz',
     title: 'Cajita Feliz',
     items: [

@@ -37,6 +37,15 @@ export default defineConfig({
         theme_color: '#ff6b00',
         background_color: '#0a0a0a',
         display: 'standalone',
+        shortcuts: [
+          {
+            name: 'Panel Admin (Dueño)',
+            short_name: 'Panel Admin',
+            description: 'Cambiar precios, bebidas agotadas y ver pedidos',
+            url: '/?admin=1',
+            icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+          }
+        ],
         icons: [
           {
             src: '/pwa-192x192.png',
