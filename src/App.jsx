@@ -2132,7 +2132,7 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                   ))}
                 </div>
 
-                {adminTab === 'sales' ? (
+                {adminTab === 'sales' && (
                     /* TAB 1: GESTIÓN DE PEDIDOS EN VIVO & CONTABILIDAD */
                     <div className="space-y-6">
                       {/* 1. SECCIÓN DE PRIORIDAD MÁXIMA: GESTIÓN Y DESPACHO DE PEDIDOS EN TIEMPO REAL */}
@@ -2435,7 +2435,8 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                         );
                       })()}
                     </div>
-                  ) : (
+                  )}
+                  {adminTab === 'drivers' && (
                     /* TAB 2: GESTIÓN DE REPARTIDORES Y LIQUIDACIÓN DE PAGOS */
                     <div className="space-y-6">
                       {/* Formulario Agregar Repartidor */}
@@ -2537,328 +2538,6 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                       </div>
                     </div>
                   )}
-                </div>
-              )}
-
-              {/* Botón Cerrar Sesión Admin Manual */}
-              {isAdminAuthenticated && (
-                <div className="pt-3 border-t border-gray-800 flex justify-between items-center">
-                  <span className="text-[11px] text-emerald-400 font-semibold">● Sesión Dueño Activa</span>
-                  <button 
-                    onClick={logoutAdmin}
-                    className="text-xs text-red-400 hover:text-red-300 bg-red-950/40 px-3 py-1 rounded-full border border-red-800/50 font-bold"
-                  >
-                    🚪 Cerrar Sesión
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-
-
-      {/* Driver Panel Modal (Repartidores con Login por PIN) */}
-      <AnimatePresence>
-        {isDriverOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }} 
-              animate={{ opacity: 1 }} 
-              exit={{ opacity: 0 }}
-              onClick={() => setIsDriverOpen(false)}
-              className="absolute inset-0 bg-black/85 backdrop-blur-md"
-            />
-
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-[#141414] w-full max-w-lg rounded-3xl p-6 relative z-10 border border-orange-500/30 shadow-[0_0_50px_rgba(255,107,0,0.3)] max-h-[90vh] flex flex-col"
-            >
-              <div className="flex justify-between items-center pb-4 border-b border-gray-800 mb-4">
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl">🛵</span>
-                  <h2 className="text-xl font-black text-[var(--color-brand-orange)]">Panel de Repartidores</h2>
-                </div>
-                <button onClick={() => setIsDriverOpen(false)} className="text-gray-400 hover:text-white bg-gray-800 w-8 h-8 rounded-full flex items-center justify-center font-bold">✕</button>
-              </div>
-
-              {!authenticatedDriver ? (
-                /* Login de Repartidor por PIN Personal */
-                <div className="py-6 flex flex-col items-center justify-center">
-                  <span className="text-5xl mb-3">🏍️</span>
-                  <h3 className="text-lg font-bold text-white mb-1">Ingresa tu PIN de Repartidor</h3>
-                  <p className="text-xs text-gray-400 mb-6 text-center">Toca tu nombre o digita tu PIN de 4 dígitos:</p>
-                  
-                  {/* Botones de Selección Rápida de Repartidor */}
-                  <div className="grid grid-cols-2 gap-3 w-full mb-6">
-                    {driversList.map(d => (
-                      <button 
-                        key={d.id}
-                        type="button"
-                        onClick={() => loginDriver(d)}
-                        className="bg-[#1e1e1e] hover:bg-orange-950/40 border border-gray-800 hover:border-orange-500 p-3.5 rounded-2xl text-center transition-all shadow"
-                      >
-                        <span className="font-black text-white text-sm block">🛵 {d.name}</span>
-                        <span className="text-[10px] text-gray-400">PIN: {d.pin}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <form 
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const driver = driversList.find(d => d.pin === driverPinInput.trim());
-                      if (driver) {
-                        loginDriver(driver);
-                      } else {
-                        alert('PIN de Repartidor no encontrado. Verifica tu clave.');
-                        setDriverPinInput('');
-                      }
-                    }} 
-                    className="w-full flex flex-col items-center"
-                  >
-                    <input 
-                      type="password" 
-                      maxLength={4}
-                      value={driverPinInput} 
-                      onChange={e => setDriverPinInput(e.target.value)} 
-                      placeholder="****"
-                      className="w-40 bg-black border-2 border-[var(--color-brand-orange)] rounded-2xl p-3.5 text-center text-3xl tracking-widest text-white mb-4 outline-none shadow-[0_0_20px_rgba(255,107,0,0.3)]"
-                    />
-                    
-                    <button type="submit" className="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-black font-black py-3 rounded-xl shadow-lg">
-                      Ingresar por PIN
-                    </button>
-                  </form>
-                </div>
-              ) : (
-                /* Vista del Repartidor Autenticado */
-                <div className="flex-1 overflow-y-auto space-y-6">
-                  {/* Banner del Repartidor */}
-                  <div className="flex justify-between items-center bg-[#1e1e1e] p-4 rounded-2xl border border-gray-800">
-                    <div>
-                      <span className="text-xs text-gray-400 block font-bold">Repartidor Conectado:</span>
-                      <span className="text-lg font-black text-[var(--color-brand-yellow)]">{authenticatedDriver.name}</span>
-                    </div>
-                    <button onClick={logoutDriver} className="text-xs text-red-400 underline font-bold hover:text-red-300">🚪 Cerrar Sesión</button>
-                  </div>
-
-                  {/* Resumen de Caja y Liquidación Clickeable */}
-                  {(() => {
-                    const todayStr = new Date().toLocaleDateString('es-ES');
-                    const myCompletedOrders = ordersHistory.filter(o => o.assignedDriver === authenticatedDriver.name && o.status === 'Entregado');
-                    const myPendingPayoutOrders = myCompletedOrders.filter(o => !o.isSettled);
-                    const mySettledOrders = myCompletedOrders.filter(o => o.isSettled);
-
-                    const pendingBalance = myPendingPayoutOrders.length * deliveryFee;
-                    const totalPaidBalance = mySettledOrders.length * deliveryFee;
-
-                    const unassignedOrders = ordersHistory.filter(o => o.status === 'En Preparación' || o.status === 'Pendiente');
-                    const myActiveDeliveries = ordersHistory.filter(o => o.assignedDriver === authenticatedDriver.name && (o.status === 'En Camino' || o.status === 'Despachado'));
-
-                    return (
-                      <div className="space-y-6">
-                        {/* Indicadores Clickeables */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <button
-                            type="button"
-                            onClick={() => setPayoutDetailModal({ driverName: authenticatedDriver.name, filterType: 'pending' })}
-                            className="bg-amber-950/40 hover:bg-amber-900/50 p-4 rounded-2xl border border-amber-700/50 text-left transition-all group"
-                          >
-                            <span className="text-xs text-amber-300 font-bold block mb-1 group-hover:text-amber-200">Por Cobrar (Pendiente) 🔍</span>
-                            <span className="text-2xl font-black text-amber-400">{pendingBalance.toFixed(2)}€</span>
-                            <span className="text-[10px] text-gray-400 block">{myPendingPayoutOrders.length} envíos • Toca para ver</span>
-                          </button>
-                          
-                          <button
-                            type="button"
-                            onClick={() => setPayoutDetailModal({ driverName: authenticatedDriver.name, filterType: 'settled' })}
-                            className="bg-emerald-950/40 hover:bg-emerald-900/50 p-4 rounded-2xl border border-emerald-700/50 text-left transition-all group"
-                          >
-                            <span className="text-xs text-emerald-300 font-bold block mb-1 group-hover:text-emerald-200">Cobrado / Liquidado 🔍</span>
-                            <span className="text-2xl font-black text-emerald-400">{totalPaidBalance.toFixed(2)}€</span>
-                            <span className="text-[10px] text-gray-400 block">{mySettledOrders.length} envíos • Toca para ver</span>
-                          </button>
-                        </div>
-
-                        {/* SECCIÓN 1: PEDIDOS DISPONIBLES EN COCINA */}
-                        {unassignedOrders.length > 0 && (
-                          <div className="space-y-3 bg-amber-950/20 p-3.5 rounded-2xl border border-amber-500/40">
-                            <h4 className="font-bold text-xs text-amber-400 uppercase flex items-center gap-1.5">
-                              <span className="animate-ping w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
-                              <span>🔥 Nuevos Pedidos Listos en Cocina ({unassignedOrders.length}):</span>
-                            </h4>
-                            {unassignedOrders.map(o => {
-                              const { text: cleanAddr, mapsUrl } = formatOrderAddressAndMaps(o.address);
-                              return (
-                                <div key={o.id} className="bg-black/80 p-3.5 rounded-2xl border border-gray-800 text-xs space-y-2.5 shadow-md">
-                                  <div className="flex justify-between items-center border-b border-gray-800 pb-2">
-                                    <span className="font-mono font-bold text-yellow-400 text-sm">{o.id} • {o.timeStr}</span>
-                                    <span className="font-black text-white bg-gray-800 px-2.5 py-1 rounded-lg text-xs">{o.total.toFixed(2)}€ ({o.paymentMethod})</span>
-                                  </div>
-
-                                  <div className="space-y-1">
-                                    <div className="font-bold text-white text-xs">👤 Cliente: {o.clientName} ({o.phone})</div>
-                                    <div className="text-gray-200 font-semibold bg-[#121212] p-2.5 rounded-xl border border-gray-800 flex justify-between items-center gap-2">
-                                      <span>📍 {cleanAddr}</span>
-                                      {mapsUrl && (
-                                        <a 
-                                          href={mapsUrl} 
-                                          target="_blank" 
-                                          rel="noopener noreferrer" 
-                                          className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded-lg font-bold text-xs flex items-center gap-1 shadow flex-shrink-0"
-                                        >
-                                          <span>🗺️</span>
-                                          <span>Maps</span>
-                                        </a>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  <div className="text-xs text-gray-300 bg-black/50 p-2.5 rounded-xl border border-gray-800/80 space-y-1">
-                                    <span className="text-[10px] text-yellow-400 font-bold uppercase block">🍔 Platos:</span>
-                                    <div className="space-y-0.5">
-                                      {o.items.map((i, idx) => (
-                                        <div key={idx} className="flex justify-between">
-                                          <span><strong className="text-yellow-400">{i.quantity}x</strong> {i.name}</span>
-                                          <span className="font-mono text-gray-400">{(i.price * i.quantity).toFixed(2)}€</span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                    {o.notes && (
-                                      <p className="text-[11px] text-amber-300 italic pt-1 border-t border-gray-800">
-                                        📝 <strong>Notas:</strong> {o.notes}
-                                      </p>
-                                    )}
-                                  </div>
-
-                                  <button
-                                    onClick={() => updateOrderStatus(o.id, 'En Camino', authenticatedDriver.name)}
-                                    className="w-full bg-gradient-to-r from-amber-500 to-orange-600 text-black font-black py-2.5 rounded-xl shadow flex items-center justify-center gap-1.5 text-xs cursor-pointer hover:scale-[1.01] transition-transform"
-                                  >
-                                    <span>🛵</span>
-                                    <span>Tomar Pedido y Llevar</span>
-                                  </button>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {/* SECCIÓN 2: MIS PEDIDOS EN CAMINO */}
-                        <div className="space-y-3">
-                          <h4 className="font-bold text-sm text-gray-200 border-b border-gray-800 pb-2 flex items-center gap-2">
-                            <span>🔵</span> En Camino / Por Entregar ({myActiveDeliveries.length}):
-                          </h4>
-                          {myActiveDeliveries.length === 0 ? (
-                            <p className="text-xs text-gray-500 text-center py-4">No tienes entregas en camino actualmente.</p>
-                          ) : (
-                            myActiveDeliveries.map(o => {
-                              const { text: cleanAddr, mapsUrl } = formatOrderAddressAndMaps(o.address);
-                              return (
-                                <div key={o.id} className="bg-[#1e1e1e] p-4 rounded-2xl border-2 border-orange-500/60 shadow-xl space-y-3">
-                                  <div className="flex justify-between items-center border-b border-gray-800 pb-2">
-                                    <span className="font-mono font-bold text-orange-400 text-sm">{o.id} • {o.timeStr}</span>
-                                    <span className="bg-blue-950 text-blue-400 text-[10px] font-bold px-2 py-0.5 rounded-full border border-blue-700 uppercase">En Camino</span>
-                                  </div>
-
-                                  <div className="space-y-1.5 text-xs">
-                                    <div className="font-bold text-white text-sm">👤 Cliente: {o.clientName}</div>
-                                    <div className="text-gray-300 font-medium">📱 Teléfono: <a href={`tel:${o.phone}`} className="text-cyan-400 underline font-bold">{o.phone}</a></div>
-                                    
-                                    {/* Dirección Limpia y Botón de Maps */}
-                                    <div className="text-gray-200 font-bold bg-black/60 p-3 rounded-xl border border-gray-800 flex justify-between items-center gap-2">
-                                      <div>
-                                        <span className="text-[10px] text-gray-400 font-bold uppercase block">📍 Entrega:</span>
-                                        <span>{cleanAddr}</span>
-                                      </div>
-                                      {mapsUrl && (
-                                        <a 
-                                          href={mapsUrl} 
-                                          target="_blank" 
-                                          rel="noopener noreferrer" 
-                                          className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1 shadow flex-shrink-0"
-                                        >
-                                          <span>🗺️</span>
-                                          <span>Navegar</span>
-                                        </a>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {/* Platos Desglose */}
-                                  <div className="text-xs text-gray-300 bg-black/40 p-2.5 rounded-xl border border-gray-800 space-y-1">
-                                    <span className="text-[10px] text-yellow-400 font-bold uppercase block">🍔 Platos:</span>
-                                    <div className="space-y-0.5">
-                                      {o.items.map((i, idx) => (
-                                        <div key={idx} className="flex justify-between">
-                                          <span><strong className="text-yellow-400">{i.quantity}x</strong> {i.name}</span>
-                                          <span className="font-mono text-gray-400">{(i.price * i.quantity).toFixed(2)}€</span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                    {o.notes && (
-                                      <p className="text-[11px] text-amber-300 italic pt-1 border-t border-gray-800">
-                                        📝 <strong>Notas:</strong> {o.notes}
-                                      </p>
-                                    )}
-                                  </div>
-
-                                  {/* Botón para Marcar Entregado */}
-                                  <button
-                                    onClick={() => updateOrderStatus(o.id, 'Entregado')}
-                                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3.5 rounded-xl shadow-lg flex items-center justify-center gap-2 text-sm cursor-pointer"
-                                  >
-                                    <span>✅</span>
-                                    <span>Marcar Entregado (+2.00€ a mi saldo)</span>
-                                  </button>
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
-
-                        {/* SECCIÓN 3: HISTORIAL DE ENTREGADAS */}
-                        <div className="space-y-3 pt-4 border-t border-gray-800">
-                          <h4 className="font-bold text-sm text-gray-300 border-b border-gray-800 pb-2 flex items-center gap-2">
-                            <span>🟢</span> Mis Entregas Completadas ({myCompletedOrders.length}):
-                          </h4>
-                          {myCompletedOrders.length === 0 ? (
-                            <p className="text-xs text-gray-500 text-center py-4">Aún no has completado entregas hoy.</p>
-                          ) : (
-                            myCompletedOrders.map(o => (
-                              <div key={o.id} className="bg-[#181818] p-3 rounded-xl border border-emerald-800/40 text-xs space-y-1.5 opacity-90">
-                                <div className="flex justify-between items-center">
-                                  <span className="font-mono font-bold text-gray-300">{o.id} • {o.deliveredTimeStr || o.timeStr} ({o.dateStr})</span>
-                                  <span className="bg-emerald-950 text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-700 text-[10px] flex items-center gap-1">
-                                    <span>✅ ENTREGADO</span>
-                                    {o.isSettled && <span className="text-yellow-400"> (LIQUIDADO)</span>}
-                                  </span>
-                                </div>
-                                <div className="flex justify-between text-gray-400 text-[11px] items-center">
-                                  <span>👤 {o.clientName} ({o.phone})</span>
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-emerald-400">+2.00€ Domicilio</span>
-                                    <button
-                                      onClick={() => sendCustomerDeliveredWhatsApp(o)}
-                                      className="bg-[#25D366]/20 hover:bg-[#25D366] text-[#25D366] hover:text-white px-2 py-1 rounded-lg border border-[#25D366]/40 font-bold transition-all text-[10px] flex items-center gap-1"
-                                      title="Notificar entrega al cliente por WhatsApp"
-                                    >
-                                      💬 Notificar Cliente
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
 
               {/* TAB 1B: GESTIÓN DE CARTA, PRECIOS Y AGOTADOS (DESDE CELULAR) */}
               {adminTab === 'menu' && (
@@ -3426,6 +3105,329 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                   </div>
                 </div>
               )}
+                </div>
+              )}
+
+              {/* Botón Cerrar Sesión Admin Manual */}
+              {isAdminAuthenticated && (
+                <div className="pt-3 border-t border-gray-800 flex justify-between items-center">
+                  <span className="text-[11px] text-emerald-400 font-semibold">● Sesión Dueño Activa</span>
+                  <button 
+                    onClick={logoutAdmin}
+                    className="text-xs text-red-400 hover:text-red-300 bg-red-950/40 px-3 py-1 rounded-full border border-red-800/50 font-bold"
+                  >
+                    🚪 Cerrar Sesión
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+
+
+      {/* Driver Panel Modal (Repartidores con Login por PIN) */}
+      <AnimatePresence>
+        {isDriverOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0 }} 
+              animate={{ opacity: 1 }} 
+              exit={{ opacity: 0 }}
+              onClick={() => setIsDriverOpen(false)}
+              className="absolute inset-0 bg-black/85 backdrop-blur-md"
+            />
+
+            <motion.div 
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-[#141414] w-full max-w-lg rounded-3xl p-6 relative z-10 border border-orange-500/30 shadow-[0_0_50px_rgba(255,107,0,0.3)] max-h-[90vh] flex flex-col"
+            >
+              <div className="flex justify-between items-center pb-4 border-b border-gray-800 mb-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl">🛵</span>
+                  <h2 className="text-xl font-black text-[var(--color-brand-orange)]">Panel de Repartidores</h2>
+                </div>
+                <button onClick={() => setIsDriverOpen(false)} className="text-gray-400 hover:text-white bg-gray-800 w-8 h-8 rounded-full flex items-center justify-center font-bold">✕</button>
+              </div>
+
+              {!authenticatedDriver ? (
+                /* Login de Repartidor por PIN Personal */
+                <div className="py-6 flex flex-col items-center justify-center">
+                  <span className="text-5xl mb-3">🏍️</span>
+                  <h3 className="text-lg font-bold text-white mb-1">Ingresa tu PIN de Repartidor</h3>
+                  <p className="text-xs text-gray-400 mb-6 text-center">Toca tu nombre o digita tu PIN de 4 dígitos:</p>
+                  
+                  {/* Botones de Selección Rápida de Repartidor */}
+                  <div className="grid grid-cols-2 gap-3 w-full mb-6">
+                    {driversList.map(d => (
+                      <button 
+                        key={d.id}
+                        type="button"
+                        onClick={() => loginDriver(d)}
+                        className="bg-[#1e1e1e] hover:bg-orange-950/40 border border-gray-800 hover:border-orange-500 p-3.5 rounded-2xl text-center transition-all shadow"
+                      >
+                        <span className="font-black text-white text-sm block">🛵 {d.name}</span>
+                        <span className="text-[10px] text-gray-400">PIN: {d.pin}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <form 
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const driver = driversList.find(d => d.pin === driverPinInput.trim());
+                      if (driver) {
+                        loginDriver(driver);
+                      } else {
+                        alert('PIN de Repartidor no encontrado. Verifica tu clave.');
+                        setDriverPinInput('');
+                      }
+                    }} 
+                    className="w-full flex flex-col items-center"
+                  >
+                    <input 
+                      type="password" 
+                      maxLength={4}
+                      value={driverPinInput} 
+                      onChange={e => setDriverPinInput(e.target.value)} 
+                      placeholder="****"
+                      className="w-40 bg-black border-2 border-[var(--color-brand-orange)] rounded-2xl p-3.5 text-center text-3xl tracking-widest text-white mb-4 outline-none shadow-[0_0_20px_rgba(255,107,0,0.3)]"
+                    />
+                    
+                    <button type="submit" className="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-black font-black py-3 rounded-xl shadow-lg">
+                      Ingresar por PIN
+                    </button>
+                  </form>
+                </div>
+              ) : (
+                /* Vista del Repartidor Autenticado */
+                <div className="flex-1 overflow-y-auto space-y-6">
+                  {/* Banner del Repartidor */}
+                  <div className="flex justify-between items-center bg-[#1e1e1e] p-4 rounded-2xl border border-gray-800">
+                    <div>
+                      <span className="text-xs text-gray-400 block font-bold">Repartidor Conectado:</span>
+                      <span className="text-lg font-black text-[var(--color-brand-yellow)]">{authenticatedDriver.name}</span>
+                    </div>
+                    <button onClick={logoutDriver} className="text-xs text-red-400 underline font-bold hover:text-red-300">🚪 Cerrar Sesión</button>
+                  </div>
+
+                  {/* Resumen de Caja y Liquidación Clickeable */}
+                  {(() => {
+                    const todayStr = new Date().toLocaleDateString('es-ES');
+                    const myCompletedOrders = ordersHistory.filter(o => o.assignedDriver === authenticatedDriver.name && o.status === 'Entregado');
+                    const myPendingPayoutOrders = myCompletedOrders.filter(o => !o.isSettled);
+                    const mySettledOrders = myCompletedOrders.filter(o => o.isSettled);
+
+                    const pendingBalance = myPendingPayoutOrders.length * deliveryFee;
+                    const totalPaidBalance = mySettledOrders.length * deliveryFee;
+
+                    const unassignedOrders = ordersHistory.filter(o => o.status === 'En Preparación' || o.status === 'Pendiente');
+                    const myActiveDeliveries = ordersHistory.filter(o => o.assignedDriver === authenticatedDriver.name && (o.status === 'En Camino' || o.status === 'Despachado'));
+
+                    return (
+                      <div className="space-y-6">
+                        {/* Indicadores Clickeables */}
+                        <div className="grid grid-cols-2 gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setPayoutDetailModal({ driverName: authenticatedDriver.name, filterType: 'pending' })}
+                            className="bg-amber-950/40 hover:bg-amber-900/50 p-4 rounded-2xl border border-amber-700/50 text-left transition-all group"
+                          >
+                            <span className="text-xs text-amber-300 font-bold block mb-1 group-hover:text-amber-200">Por Cobrar (Pendiente) 🔍</span>
+                            <span className="text-2xl font-black text-amber-400">{pendingBalance.toFixed(2)}€</span>
+                            <span className="text-[10px] text-gray-400 block">{myPendingPayoutOrders.length} envíos • Toca para ver</span>
+                          </button>
+                          
+                          <button
+                            type="button"
+                            onClick={() => setPayoutDetailModal({ driverName: authenticatedDriver.name, filterType: 'settled' })}
+                            className="bg-emerald-950/40 hover:bg-emerald-900/50 p-4 rounded-2xl border border-emerald-700/50 text-left transition-all group"
+                          >
+                            <span className="text-xs text-emerald-300 font-bold block mb-1 group-hover:text-emerald-200">Cobrado / Liquidado 🔍</span>
+                            <span className="text-2xl font-black text-emerald-400">{totalPaidBalance.toFixed(2)}€</span>
+                            <span className="text-[10px] text-gray-400 block">{mySettledOrders.length} envíos • Toca para ver</span>
+                          </button>
+                        </div>
+
+                        {/* SECCIÓN 1: PEDIDOS DISPONIBLES EN COCINA */}
+                        {unassignedOrders.length > 0 && (
+                          <div className="space-y-3 bg-amber-950/20 p-3.5 rounded-2xl border border-amber-500/40">
+                            <h4 className="font-bold text-xs text-amber-400 uppercase flex items-center gap-1.5">
+                              <span className="animate-ping w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+                              <span>🔥 Nuevos Pedidos Listos en Cocina ({unassignedOrders.length}):</span>
+                            </h4>
+                            {unassignedOrders.map(o => {
+                              const { text: cleanAddr, mapsUrl } = formatOrderAddressAndMaps(o.address);
+                              return (
+                                <div key={o.id} className="bg-black/80 p-3.5 rounded-2xl border border-gray-800 text-xs space-y-2.5 shadow-md">
+                                  <div className="flex justify-between items-center border-b border-gray-800 pb-2">
+                                    <span className="font-mono font-bold text-yellow-400 text-sm">{o.id} • {o.timeStr}</span>
+                                    <span className="font-black text-white bg-gray-800 px-2.5 py-1 rounded-lg text-xs">{o.total.toFixed(2)}€ ({o.paymentMethod})</span>
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <div className="font-bold text-white text-xs">👤 Cliente: {o.clientName} ({o.phone})</div>
+                                    <div className="text-gray-200 font-semibold bg-[#121212] p-2.5 rounded-xl border border-gray-800 flex justify-between items-center gap-2">
+                                      <span>📍 {cleanAddr}</span>
+                                      {mapsUrl && (
+                                        <a 
+                                          href={mapsUrl} 
+                                          target="_blank" 
+                                          rel="noopener noreferrer" 
+                                          className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded-lg font-bold text-xs flex items-center gap-1 shadow flex-shrink-0"
+                                        >
+                                          <span>🗺️</span>
+                                          <span>Maps</span>
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="text-xs text-gray-300 bg-black/50 p-2.5 rounded-xl border border-gray-800/80 space-y-1">
+                                    <span className="text-[10px] text-yellow-400 font-bold uppercase block">🍔 Platos:</span>
+                                    <div className="space-y-0.5">
+                                      {o.items.map((i, idx) => (
+                                        <div key={idx} className="flex justify-between">
+                                          <span><strong className="text-yellow-400">{i.quantity}x</strong> {i.name}</span>
+                                          <span className="font-mono text-gray-400">{(i.price * i.quantity).toFixed(2)}€</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                    {o.notes && (
+                                      <p className="text-[11px] text-amber-300 italic pt-1 border-t border-gray-800">
+                                        📝 <strong>Notas:</strong> {o.notes}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <button
+                                    onClick={() => updateOrderStatus(o.id, 'En Camino', authenticatedDriver.name)}
+                                    className="w-full bg-gradient-to-r from-amber-500 to-orange-600 text-black font-black py-2.5 rounded-xl shadow flex items-center justify-center gap-1.5 text-xs cursor-pointer hover:scale-[1.01] transition-transform"
+                                  >
+                                    <span>🛵</span>
+                                    <span>Tomar Pedido y Llevar</span>
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* SECCIÓN 2: MIS PEDIDOS EN CAMINO */}
+                        <div className="space-y-3">
+                          <h4 className="font-bold text-sm text-gray-200 border-b border-gray-800 pb-2 flex items-center gap-2">
+                            <span>🔵</span> En Camino / Por Entregar ({myActiveDeliveries.length}):
+                          </h4>
+                          {myActiveDeliveries.length === 0 ? (
+                            <p className="text-xs text-gray-500 text-center py-4">No tienes entregas en camino actualmente.</p>
+                          ) : (
+                            myActiveDeliveries.map(o => {
+                              const { text: cleanAddr, mapsUrl } = formatOrderAddressAndMaps(o.address);
+                              return (
+                                <div key={o.id} className="bg-[#1e1e1e] p-4 rounded-2xl border-2 border-orange-500/60 shadow-xl space-y-3">
+                                  <div className="flex justify-between items-center border-b border-gray-800 pb-2">
+                                    <span className="font-mono font-bold text-orange-400 text-sm">{o.id} • {o.timeStr}</span>
+                                    <span className="bg-blue-950 text-blue-400 text-[10px] font-bold px-2 py-0.5 rounded-full border border-blue-700 uppercase">En Camino</span>
+                                  </div>
+
+                                  <div className="space-y-1.5 text-xs">
+                                    <div className="font-bold text-white text-sm">👤 Cliente: {o.clientName}</div>
+                                    <div className="text-gray-300 font-medium">📱 Teléfono: <a href={`tel:${o.phone}`} className="text-cyan-400 underline font-bold">{o.phone}</a></div>
+                                    
+                                    {/* Dirección Limpia y Botón de Maps */}
+                                    <div className="text-gray-200 font-bold bg-black/60 p-3 rounded-xl border border-gray-800 flex justify-between items-center gap-2">
+                                      <div>
+                                        <span className="text-[10px] text-gray-400 font-bold uppercase block">📍 Entrega:</span>
+                                        <span>{cleanAddr}</span>
+                                      </div>
+                                      {mapsUrl && (
+                                        <a 
+                                          href={mapsUrl} 
+                                          target="_blank" 
+                                          rel="noopener noreferrer" 
+                                          className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1 shadow flex-shrink-0"
+                                        >
+                                          <span>🗺️</span>
+                                          <span>Navegar</span>
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Platos Desglose */}
+                                  <div className="text-xs text-gray-300 bg-black/40 p-2.5 rounded-xl border border-gray-800 space-y-1">
+                                    <span className="text-[10px] text-yellow-400 font-bold uppercase block">🍔 Platos:</span>
+                                    <div className="space-y-0.5">
+                                      {o.items.map((i, idx) => (
+                                        <div key={idx} className="flex justify-between">
+                                          <span><strong className="text-yellow-400">{i.quantity}x</strong> {i.name}</span>
+                                          <span className="font-mono text-gray-400">{(i.price * i.quantity).toFixed(2)}€</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                    {o.notes && (
+                                      <p className="text-[11px] text-amber-300 italic pt-1 border-t border-gray-800">
+                                        📝 <strong>Notas:</strong> {o.notes}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  {/* Botón para Marcar Entregado */}
+                                  <button
+                                    onClick={() => updateOrderStatus(o.id, 'Entregado')}
+                                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3.5 rounded-xl shadow-lg flex items-center justify-center gap-2 text-sm cursor-pointer"
+                                  >
+                                    <span>✅</span>
+                                    <span>Marcar Entregado (+2.00€ a mi saldo)</span>
+                                  </button>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+
+                        {/* SECCIÓN 3: HISTORIAL DE ENTREGADAS */}
+                        <div className="space-y-3 pt-4 border-t border-gray-800">
+                          <h4 className="font-bold text-sm text-gray-300 border-b border-gray-800 pb-2 flex items-center gap-2">
+                            <span>🟢</span> Mis Entregas Completadas ({myCompletedOrders.length}):
+                          </h4>
+                          {myCompletedOrders.length === 0 ? (
+                            <p className="text-xs text-gray-500 text-center py-4">Aún no has completado entregas hoy.</p>
+                          ) : (
+                            myCompletedOrders.map(o => (
+                              <div key={o.id} className="bg-[#181818] p-3 rounded-xl border border-emerald-800/40 text-xs space-y-1.5 opacity-90">
+                                <div className="flex justify-between items-center">
+                                  <span className="font-mono font-bold text-gray-300">{o.id} • {o.deliveredTimeStr || o.timeStr} ({o.dateStr})</span>
+                                  <span className="bg-emerald-950 text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-700 text-[10px] flex items-center gap-1">
+                                    <span>✅ ENTREGADO</span>
+                                    {o.isSettled && <span className="text-yellow-400"> (LIQUIDADO)</span>}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between text-gray-400 text-[11px] items-center">
+                                  <span>👤 {o.clientName} ({o.phone})</span>
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-bold text-emerald-400">+2.00€ Domicilio</span>
+                                    <button
+                                      onClick={() => sendCustomerDeliveredWhatsApp(o)}
+                                      className="bg-[#25D366]/20 hover:bg-[#25D366] text-[#25D366] hover:text-white px-2 py-1 rounded-lg border border-[#25D366]/40 font-bold transition-all text-[10px] flex items-center gap-1"
+                                      title="Notificar entrega al cliente por WhatsApp"
+                                    >
+                                      💬 Notificar Cliente
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
             </motion.div>
           </div>
         )}
