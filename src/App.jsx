@@ -120,6 +120,7 @@ function App() {
   const [isDriverOpen, setIsDriverOpen] = useState(false);
   const [activeView, setActiveView] = useState('menu'); // 'menu' | 'admin' | 'driver'
   const [adminPinInput, setAdminPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
   const [driverPinInput, setDriverPinInput] = useState('');
   
   const [isAdminTrusted, setIsAdminTrusted] = useState(() => {
@@ -1324,20 +1325,25 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
 
   // Función para autenticar al dueño y guardar dispositivo como confiable si está marcado
   const handlePinSubmit = (e) => {
-    if (e) e.preventDefault();
-    if (adminPinInput.trim() !== adminPin) {
-      alert('❌ Contraseña / PIN incorrecto. Verifica tu clave de administración.');
+    if (e && e.preventDefault) e.preventDefault();
+    const entered = (adminPinInput || '').trim();
+    const expected = (adminPin || '1234').trim();
+    if (entered !== expected) {
+      setPinError('❌ Contraseña / PIN incorrecto. Verifica tu clave.');
       setAdminPinInput('');
       return;
     }
+    setPinError('');
     setIsAdminAuthenticated(true);
-    if (isAdminTrusted) {
-      localStorage.setItem('pq_chimba_admin_auth', 'true');
-      localStorage.setItem('pq_chimba_admin_trusted', 'true');
-    } else {
-      localStorage.removeItem('pq_chimba_admin_auth');
-      localStorage.setItem('pq_chimba_admin_trusted', 'false');
-    }
+    try {
+      if (isAdminTrusted) {
+        localStorage.setItem('pq_chimba_admin_auth', 'true');
+        localStorage.setItem('pq_chimba_admin_trusted', 'true');
+      } else {
+        localStorage.removeItem('pq_chimba_admin_auth');
+        localStorage.setItem('pq_chimba_admin_trusted', 'false');
+      }
+    } catch (err) {}
     setAdminPinInput('');
     setIsAdminOpen(true);
     setActiveView('admin');
@@ -2033,7 +2039,13 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                   <span>📱 Guardar y mantener sesión iniciada en este celular</span>
                 </label>
 
-                <button type="submit" className="w-full bg-gradient-to-r from-[var(--color-brand-orange)] to-[var(--color-brand-yellow)] text-black font-black py-3.5 rounded-xl shadow-lg cursor-pointer hover:opacity-90 transition-opacity">
+                {pinError && (
+                  <p className="text-xs text-red-400 font-bold mb-4 text-center bg-red-950/50 border border-red-800/60 px-3 py-2 rounded-xl">
+                    {pinError}
+                  </p>
+                )}
+
+                <button type="submit" onClick={handlePinSubmit} className="w-full bg-gradient-to-r from-[var(--color-brand-orange)] to-[var(--color-brand-yellow)] text-black font-black py-3.5 rounded-xl shadow-lg cursor-pointer hover:opacity-90 transition-opacity">
                   Ingresar al Panel
                 </button>
               </form>
