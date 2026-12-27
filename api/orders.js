@@ -1,12 +1,50 @@
+const FIRESTORE_DOC_URL =
+  'https://firestore.googleapis.com/v1/projects/requenago/databases/(default)/documents/parce_que_chimba/store';
+
 let memoryStore = {
   orders: [],
   isOpen: true,
   menuOverrides: {},
   menuUpdatedAt: 0,
-  adminPin: "1234",
+  adminPin: '1234',
   adminPinUpdatedAt: 0,
   lastUpdate: new Date().toISOString()
 };
+
+async function readStoreFromCloud() {
+  try {
+    const res = await fetch(FIRESTORE_DOC_URL, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const doc = await res.json();
+    const rawJson = doc?.fields?.payload?.stringValue;
+    if (!rawJson) return null;
+    const parsed = JSON.parse(rawJson);
+    if (parsed && typeof parsed === 'object') {
+      memoryStore = { ...memoryStore, ...parsed };
+      return memoryStore;
+    }
+  } catch (e) {
+    console.error('Firestore read error:', e);
+  }
+  return null;
+}
+
+async function writeStoreToCloud(storeObj) {
+  try {
+    await fetch(FIRESTORE_DOC_URL, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fields: {
+          payload: { stringValue: JSON.stringify(storeObj) },
+          updatedAt: { stringValue: new Date().toISOString() }
+        }
+      })
+    });
+  } catch (e) {
+    console.error('Firestore write error:', e);
+  }
+}
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -19,6 +57,9 @@ export default async function handler(req, res) {
   }
 
   try {
+    // Cargar siempre el estado persistente real desde Firestore
+    await readStoreFromCloud();
+
     if (req.method === 'GET') {
       return res.status(200).json(memoryStore);
     }
@@ -34,8 +75,7 @@ export default async function handler(req, res) {
         : (typeof body?.data?.isOpen === 'boolean' ? body.data.isOpen : memoryStore.isOpen);
 
       if (incomingOrders.length > 0) {
-        // Merge orders by ID to prevent accidental loss
-        const existingMap = new Map(memoryStore.orders.map(o => [o.id, o]));
+        const existingMap = new Map((memoryStore.orders || []).map(o => [o.id, o]));
         incomingOrders.forEach(o => {
           if (o && o.id) {
             existingMap.set(o.id, o);
@@ -65,6 +105,8 @@ export default async function handler(req, res) {
       }
 
       memoryStore.lastUpdate = new Date().toISOString();
+
+      await writeStoreToCloud(memoryStore);
 
       return res.status(200).json(memoryStore);
     }

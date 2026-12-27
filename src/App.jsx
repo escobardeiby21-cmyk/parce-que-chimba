@@ -758,7 +758,7 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
       adminPinUpdatedAt: nextAdminPinUpdatedAt
     });
 
-    // 1. Guardar en Vercel Backend /api/orders (Aislado de excepciones de Chrome)
+    // 1. Guardar en Vercel Backend /api/orders (Persistente en Firestore)
     try {
       fetch('/api/orders', {
         method: 'POST',
@@ -767,26 +767,7 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
       }).catch(() => {});
     } catch (err) {}
 
-    // 2. Guardar en Nube Persistente Global (Aislado para Chrome/Android)
-    try {
-      fetch('https://api.restful-api.dev/objects/ff8081819ff5b11001a00bc5b83a2ee8', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: "ParceQueChimbaOrders",
-          data: {
-            orders: finalOrdersList,
-            isOpen: currentOpenStatus,
-            menuOverrides: nextMenuOverrides,
-            menuUpdatedAt: nextMenuUpdatedAt,
-            adminPin: nextAdminPin,
-            adminPinUpdatedAt: nextAdminPinUpdatedAt
-          }
-        })
-      }).catch(() => {});
-    } catch (err) {}
-
-    // 3. Guardar en Servidor Local (Aislado)
+    // 2. Guardar en Servidor Local (Aislado)
     try {
       fetch('http://localhost:3333/api/orders', {
         method: 'POST',
@@ -840,27 +821,11 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
         } catch (e2) {}
       }
 
-      // También intentar sincronizar desde la Nube Persistente Global
       let directCloudOrders = [];
       let directMenuOverrides = null;
       let directMenuUpdatedAt = 0;
       let directAdminPin = null;
       let directAdminPinUpdatedAt = 0;
-      try {
-        const directCloudRes = await fetch(`https://api.restful-api.dev/objects/ff8081819ff5b11001a00bc5b83a2ee8?nocache=${ts}`);
-        if (directCloudRes && directCloudRes.ok) {
-          const directData = await directCloudRes.json();
-          if (Array.isArray(directData?.data?.orders)) directCloudOrders = directData.data.orders;
-          if (directData?.data?.menuOverrides && typeof directData.data.menuOverrides === 'object') {
-            directMenuOverrides = directData.data.menuOverrides;
-            directMenuUpdatedAt = Number(directData.data.menuUpdatedAt || 0);
-          }
-          if (directData?.data?.adminPin && typeof directData.data.adminPin === 'string') {
-            directAdminPin = directData.data.adminPin;
-            directAdminPinUpdatedAt = Number(directData.data.adminPinUpdatedAt || 0);
-          }
-        }
-      } catch(e) {}
 
       // También intentar sincronizar desde el servidor local si está corriendo en la misma red
       let localDaemonOrders = [];
