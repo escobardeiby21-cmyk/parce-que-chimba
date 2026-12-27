@@ -151,6 +151,7 @@ function App() {
   });
   const [menuAdminFilter, setMenuAdminFilter] = useState('all');
   const [menuAdminSearch, setMenuAdminSearch] = useState('');
+  const [menuSaveStatus, setMenuSaveStatus] = useState(''); // '' | 'saving' | 'saved'
 
   const effectiveMenuData = menuData.map(cat => ({
     ...cat,
@@ -791,7 +792,38 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
     setMenuUpdatedAt(nowTs);
     localStorage.setItem('pq_chimba_menu_overrides', JSON.stringify(updatedOverrides));
     localStorage.setItem('pq_chimba_menu_updated_at', String(nowTs));
+    setMenuSaveStatus('saving');
     saveOrdersToCloudAndLocal(ordersHistory, isBusinessOpen, true, updatedOverrides, nowTs);
+    setTimeout(() => setMenuSaveStatus('saved'), 400);
+  };
+
+  const saveAndSyncMenuNow = async () => {
+    setMenuSaveStatus('saving');
+    const nowTs = Date.now();
+    setMenuUpdatedAt(nowTs);
+    localStorage.setItem('pq_chimba_menu_overrides', JSON.stringify(menuOverrides));
+    localStorage.setItem('pq_chimba_menu_updated_at', String(nowTs));
+
+    try {
+      await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orders: ordersHistory,
+          isOpen: isBusinessOpen,
+          isChatbotEnabled,
+          menuOverrides,
+          menuUpdatedAt: nowTs,
+          adminPin,
+          adminPinUpdatedAt
+        })
+      });
+      setMenuSaveStatus('saved');
+      alert('✅ ¡Carta guardada y sincronizada! Todos los clientes ya ven los precios y disponibilidad actualizados en parcequechimba.com.');
+    } catch (e) {
+      setMenuSaveStatus('');
+      alert('⚠️ Se guardó en este dispositivo, pero hubo un error de red al sincronizar. Intenta de nuevo.');
+    }
   };
 
   const resetAllMenuOverrides = () => {
@@ -2547,15 +2579,30 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                       <h3 className="text-base font-black text-amber-400 flex items-center gap-2">
                         <span>🍔</span> Editar Carta, Precios y Agotados
                       </h3>
-                      <p className="text-xs text-gray-400">Cualquier cambio aquí se guarda en la Nube y lo ven todos los clientes al instante.</p>
+                      <p className="text-xs text-gray-400">Edita precios o marca agotados y pulsa <strong>Guardar y Sincronizar</strong>.</p>
+                      {menuSaveStatus === 'saving' && (
+                        <span className="text-[11px] text-amber-300 font-bold block mt-1">⏳ Guardando en la nube...</span>
+                      )}
+                      {menuSaveStatus === 'saved' && (
+                        <span className="text-[11px] text-emerald-400 font-black block mt-1">✅ Guardado y sincronizado en la página</span>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={resetAllMenuOverrides}
-                      className="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
-                    >
-                      🔄 Restablecer Originales
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={saveAndSyncMenuNow}
+                        className="bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-black px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer shadow-lg active:scale-95 transition-transform"
+                      >
+                        💾 Guardar y Sincronizar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={resetAllMenuOverrides}
+                        className="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                      >
+                        🔄 Restablecer
+                      </button>
+                    </div>
                   </div>
 
                   {/* Buscador + Filtros de Categoría (Destacando Bebidas) */}
@@ -2652,14 +2699,14 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                                     <div className="flex items-center gap-1.5">
                                       <button
                                         type="button"
-                                        onClick={() => updateMenuOverride(item.id, { price: Math.max(0, +(item.price - 0.5).toFixed(2)) })}
+                                        onClick={() => updateMenuOverride(item.id, { price: Math.max(0, +(item.price - 0.2).toFixed(2)) })}
                                         className="bg-gray-800 hover:bg-gray-700 text-white font-black px-2.5 py-1 rounded-lg text-xs cursor-pointer"
                                       >
-                                        -0.50€
+                                        -0.20€
                                       </button>
                                       <input
                                         type="number"
-                                        step="0.10"
+                                        step="0.05"
                                         min="0"
                                         value={item.price}
                                         onChange={e => {
@@ -2672,10 +2719,10 @@ Puedes seleccionar tus productos arriba en el menú interactivo, hacer clic en e
                                       />
                                       <button
                                         type="button"
-                                        onClick={() => updateMenuOverride(item.id, { price: +(item.price + 0.5).toFixed(2) })}
+                                        onClick={() => updateMenuOverride(item.id, { price: +(item.price + 0.2).toFixed(2) })}
                                         className="bg-amber-500 hover:bg-amber-400 text-black font-black px-2.5 py-1 rounded-lg text-xs cursor-pointer"
                                       >
-                                        +0.50€
+                                        +0.20€
                                       </button>
                                     </div>
                                   </div>
